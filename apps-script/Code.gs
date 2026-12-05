@@ -1,0 +1,310 @@
+/**
+ * Strefa Pakowania – synchronizacja aplikacji z arkuszem.
+ *
+ * Skrypt powiązany z arkuszem "Strefa pakowania - dane".
+ * Aplikacja na telefonie wysyła kolejkę operacji (POST) i pobiera plan (GET).
+ * Każda operacja ma własne id, więc ponowna wysyłka niczego nie dubluje.
+ */
+
+var ARKUSZ = {
+  serie: 'Serie',
+  cws: 'Ćwiczenia w sesji',
+  waga: 'Waga',
+  makro: 'Makrocykl',
+  dieta: 'Dieta – założenia',
+  cwiczenia: 'Ćwiczenia',
+  plan: 'Plan',
+  log: '_sync'
+};
+
+var ZABURZONY = /cheat|alko|wino|piwo|sauna|chorob|święt|po wakacjach|impreza/i;
+
+/* ---------- wejście ---------- */
+
+function doGet(e) {
+  return wrap_(function () {
+    sprawdzToken_(e.parameter.token);
+    var akcja = e.parameter.action || 'bootstrap';
+    if (akcja === 'ping') return { ok: true, czas: new Date().toISOString() };
+    if (akcja === 'bootstrap') return bootstrap_();
+    throw new Error('Nieznana akcja: ' + akcja);
+  });
+}
+
+function doPost(e) {
+  return wrap_(function () {
+    var body = JSON.parse(e.postData.contents || '{}');
+    sprawdzToken_(body.token);
+    if (body.action !== 'sync') throw new Error('Nieznana akcja: ' + body.action);
+    var lock = LockService.getScriptLock();
+    lock.waitLock(30000);
+    try {
+      return synchronizuj_(body.ops || []);
+    } finally {
+      lock.releaseLock();
+    }
+  });
+}
+
+function wrap_(fn) {
+  var wynik;
+  try {
+    wynik = fn();
+  } catch (err) {
+    wynik = { ok: false, blad: String(err && err.message || err) };
+  }
+  return ContentService.createTextOutput(JSON.stringify(wynik))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function sprawdzToken_(token) {
+  var wzor = PropertiesService.getScriptProperties().getProperty('TOKEN');
+  if (!wzor) throw new Error('Brak TOKEN we właściwościach skryptu. Uruchom funkcję ustawToken.');
+  if (token !== wzor) throw new Error('Zły token');
+}
+
+/** Uruchom raz z edytora: tworzy losowy token i wypisuje go w dzienniku. */
+function ustawToken() {
+  var token = Utilities.getUuid().replace(/-/g, '');
+  PropertiesService.getScriptProperties().setProperty('TOKEN', token);
+  Logger.log('TOKEN: ' + token);
+}
+
+/* ---------- synchronizacja ---------- */
+
+function synchronizuj_(ops) {
+  var ss = SpreadsheetApp.getActive();
+  var log = arkuszLogu_(ss);
+  var znane = {};
+  var ostatni = log.getLastRow();
+  if (ostatni > 1) {
+    log.getRange(2, 1, ostatni - 1, 1).getValues().forEach(function (r) { znane[r[0]] = true; });
+  }
+
+  var potwierdzone = [];
+  var bledy = [];
+  var noweLogi = [];
+  var serie = [];
+  var cws = [];
+
+  ops.forEach(function (op) {
+    if (!op || !op.id) return;
+    if (znane[op.id]) { potwierdzone.push(op.id); return; }
+    try {
+      if (op.type === 'sesja') {
+        var w = wierszeSesji_(op.data);
+        serie = serie.concat(w.serie);
+        cws = cws.concat(w.cws);
+      } else if (op.type === 'waga') {
+        zapiszWage_(ss, op.data);
+      } else if (op.type === 'dieta') {
+        zapiszDiete_(ss, op.data);
+      } else {
+        throw new Error('Nieznany typ: ' + op.type);
+      }
+      potwierdzone.push(op.id);
+      noweLogi.push([op.id, op.type, new Date()]);
+      znane[op.id] = true;
+    } catch (err) {
+      bledy.push({ id: op.id, blad: String(err.message || err) });
+    }
+  });
+
+  dopisz_(ss.getSheetByName(ARKUSZ.serie), serie, 12);
+  dopisz_(ss.getSheetByName(ARKUSZ.cws), cws, 8);
+  if (noweLogi.length) log.getRange(log.getLastRow() + 1, 1, noweLogi.length, 3).setValues(noweLogi);
+
+  return { ok: true, potwierdzone: potwierdzone, bledy: bledy };
+}
+
+/**
+ * data = { data:'2026-12-08', sesja:'PUSH', uwagi:'...', cwiczenia:[
+ *   { kol:1, nazwa:'Wyciskanie leżąc', plan:'4x5, 107,5 kg', jednostka:'kg', status:'wykonane', uwagi:'',
+ *     serie:[{ ciezar:107.5, powt:5, typ:'P', rir:2, uwagi:'' }] } ] }
+ */
+function wierszeSesji_(d) {
+  var dzien = naDate_(d.data);
+  var out = { serie: [], cws: [] };
+  if (d.uwagi) out.cws.push([dzien, '', d.sesja || '', 0, '(sesja)', d.uwagi, '', '']);
+  (d.cwiczenia || []).forEach(function (c) {
+    out.cws.push([dzien, '', d.sesja || '', c.kol || '', c.nazwa, c.plan || '', c.status || 'wykonane', c.uwagi || '']);
+    (c.serie || []).forEach(function (s, i) {
+      out.serie.push([
+        dzien, '', d.sesja || '', c.kol || '', c.nazwa, i + 1,
+        s.ciezar === '' || s.ciezar == null ? '' : Number(s.ciezar),
+        c.jednostka || 'kg',
+        s.powt === '' || s.powt == null ? '' : Number(s.powt),
+        s.rir === '' || s.rir == null ? '' : Number(s.rir),
+        s.typ || 'P',
+        s.uwagi || ''
+      ]);
+    });
+  });
+  return out;
+}
+
+/** data = { data:'2026-12-08', masa:83.2, uwagi:'' } – nadpisuje wpis z tego dnia. */
+function zapiszWage_(ss, d) {
+  var sh = ss.getSheetByName(ARKUSZ.waga);
+  var dzien = naDate_(d.data);
+  var zab = ZABURZONY.test(d.uwagi || '') ? 'TAK' : '';
+  var wiersz = [dzien, Number(d.masa), d.uwagi || '', zab];
+  var n = ostatniWiersz_(sh);
+  if (n > 1) {
+    var daty = sh.getRange(2, 1, n - 1, 1).getValues();
+    for (var i = 0; i < daty.length; i++) {
+      if (daty[i][0] instanceof Date && klucz_(daty[i][0]) === klucz_(dzien)) {
+        sh.getRange(i + 2, 1, 1, 4).setValues([wiersz]);
+        return;
+      }
+    }
+  }
+  sh.getRange(n + 1, 1, 1, 4).setValues([wiersz]);
+  if (n > 1 && dzien < sh.getRange(n, 1).getValue()) {
+    sh.getRange(2, 1, n, 4).sort({ column: 1, ascending: true });
+  }
+}
+
+/** data = { data:'2026-12-07', ocena:'tak'|'częściowo'|'nie', uwagi:'' } – tydzień wg Makrocyklu. */
+function zapiszDiete_(ss, d) {
+  var sh = ss.getSheetByName(ARKUSZ.makro);
+  var dzien = naDate_(d.data);
+  var n = ostatniWiersz_(sh);
+  var zakresy = sh.getRange(2, 1, Math.max(n - 1, 1), 2).getValues();
+  for (var i = 0; i < zakresy.length; i++) {
+    var od = zakresy[i][0], doo = zakresy[i][1];
+    if (od instanceof Date && doo instanceof Date && dzien >= od && dzien <= doo) {
+      sh.getRange(i + 2, 9).setValue(d.ocena);
+      if (d.uwagi) {
+        var u = sh.getRange(i + 2, 11);
+        u.setValue([u.getValue(), 'dieta: ' + d.uwagi].filter(String).join('; '));
+      }
+      return;
+    }
+  }
+  throw new Error('Brak tygodnia w Makrocyklu dla ' + d.data + '. Dopisz tydzień i wyślij ponownie.');
+}
+
+/* ---------- bootstrap dla aplikacji ---------- */
+
+function bootstrap_() {
+  var ss = SpreadsheetApp.getActive();
+  var dzis = new Date();
+  dzis.setHours(0, 0, 0, 0);
+
+  var cw = ss.getSheetByName(ARKUSZ.cwiczenia);
+  var cwiczenia = cw.getRange(2, 1, Math.max(ostatniWiersz_(cw) - 1, 1), 4).getValues()
+    .filter(function (r) { return r[0]; })
+    .map(function (r) { return { nazwa: r[0], partia: r[1], rola: r[2], jednostka: r[3] }; });
+
+  // Plan: od 7 dni wstecz do przodu
+  var pl = ss.getSheetByName(ARKUSZ.plan);
+  var plan = [];
+  var np = ostatniWiersz_(pl);
+  if (np > 1) {
+    var granica = new Date(dzis.getTime() - 7 * 864e5);
+    plan = pl.getRange(2, 1, np - 1, 12).getValues()
+      .filter(function (r) { return r[1] instanceof Date && r[1] >= granica; })
+      .map(function (r) {
+        return {
+          tydzien: r[0] instanceof Date ? klucz_(r[0]) : r[0], data: klucz_(r[1]), dzien: r[2], sesja: r[3],
+          kol: r[4], nazwa: r[5], serie: r[6], powt: r[7], ciezar: r[8], jednostka: r[9], rir: r[10], uwagi: r[11]
+        };
+      });
+  }
+
+  // Ostatni wynik każdego ćwiczenia (serie robocze z ostatniej sesji z tym ćwiczeniem)
+  var se = ss.getSheetByName(ARKUSZ.serie);
+  var ns = ostatniWiersz_(se);
+  var ostatnie = {};
+  if (ns > 1) {
+    var start = Math.max(2, ns - 1500);
+    var dane = se.getRange(start, 1, ns - start + 1, 12).getValues();
+    for (var i = dane.length - 1; i >= 0; i--) {
+      var r = dane[i];
+      var nazwa = r[4];
+      if (!nazwa || !(r[0] instanceof Date)) continue;
+      var k = klucz_(r[0]);
+      if (!ostatnie[nazwa]) ostatnie[nazwa] = { data: k, serie: [] };
+      if (ostatnie[nazwa].data !== k) continue;
+      ostatnie[nazwa].serie.unshift({ ciezar: r[6], powt: r[8], typ: r[10], rir: r[9] });
+    }
+  }
+
+  // Waga: ostatnie 14 wpisów
+  var wg = ss.getSheetByName(ARKUSZ.waga);
+  var nw = ostatniWiersz_(wg);
+  var waga = [];
+  if (nw > 1) {
+    var od = Math.max(2, nw - 13);
+    waga = wg.getRange(od, 1, nw - od + 1, 5).getValues().map(function (r) {
+      return { data: klucz_(r[0]), masa: r[1], uwagi: r[2], srednia: r[4] };
+    });
+  }
+
+  // Dieta: aktualne założenie
+  var dt = ss.getSheetByName(ARKUSZ.dieta);
+  var nd = ostatniWiersz_(dt);
+  var dieta = null;
+  if (nd > 1) {
+    dt.getRange(2, 1, nd - 1, 10).getValues().forEach(function (r) {
+      if (r[0] instanceof Date && r[0] <= dzis) {
+        dieta = { od: klucz_(r[0]), kcal: r[4], bialko: r[5], wegle: r[6], tluszcz: r[8], uwagi: r[9] };
+      }
+    });
+  }
+
+  return { ok: true, czas: new Date().toISOString(), cwiczenia: cwiczenia, plan: plan, ostatnie: ostatnie, waga: waga, dieta: dieta };
+}
+
+/* ---------- pomocnicze ---------- */
+
+function arkuszLogu_(ss) {
+  var sh = ss.getSheetByName(ARKUSZ.log);
+  if (!sh) {
+    sh = ss.insertSheet(ARKUSZ.log);
+    sh.getRange(1, 1, 1, 3).setValues([['id operacji', 'typ', 'zapisano']]);
+    sh.hideSheet();
+  }
+  return sh;
+}
+
+/** Ostatni wiersz z wartością w kolumnie A (formuły tablicowe zawyżają getLastRow). */
+function ostatniWiersz_(sh) {
+  var max = sh.getMaxRows();
+  var kol = sh.getRange(1, 1, max, 1).getValues();
+  for (var i = kol.length - 1; i >= 0; i--) {
+    if (kol[i][0] !== '' && kol[i][0] !== null) return i + 1;
+  }
+  return 0;
+}
+
+function dopisz_(sh, wiersze, szer) {
+  if (!wiersze.length) return;
+  var n = ostatniWiersz_(sh);
+  if (n + wiersze.length > sh.getMaxRows()) {
+    sh.insertRowsAfter(sh.getMaxRows(), n + wiersze.length - sh.getMaxRows() + 100);
+  }
+  // kolumna B (Tydzień) jest liczona formułą z wiersza 1, więc zapis idzie w dwóch blokach
+  var a = wiersze.map(function (w) { return [w[0]]; });
+  var reszta = wiersze.map(function (w) { return w.slice(2, szer); });
+  sh.getRange(n + 1, 1, wiersze.length, 1).setValues(a);
+  sh.getRange(n + 1, 3, wiersze.length, szer - 2).setValues(reszta);
+}
+
+function naDate_(s) {
+  var m = String(s).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) throw new Error('Zła data: ' + s);
+  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+}
+
+function klucz_(d) {
+  if (!(d instanceof Date)) return String(d || '');
+  return Utilities.formatDate(d, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+}
+
+/* ---------- test z edytora ---------- */
+
+function testBootstrap() {
+  Logger.log(JSON.stringify(bootstrap_()).slice(0, 2000));
+}
