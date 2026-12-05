@@ -2,6 +2,9 @@
 
 Każda poprawka skilla dostaje nową wersję. Zgłoszenia, które do niej doprowadziły, mają w zakładce „Trener – zgłoszenia” status „wprowadzone” i numer wersji.
 
+## 1.5 (2026-12-05)
+- Martwy ciąg: trap bar i RDL na zmianę co kolejny trening PULL (zasada 16 w arkuszu), wcześniej „co tydzień”.
+
 ## 1.4 (2026-12-05)
 - Przegląd uruchamiany z aplikacji (przycisk otwiera claude.ai z poleceniem i datami). Plan zapisywany dopiero po akceptacji użytkownika.
 

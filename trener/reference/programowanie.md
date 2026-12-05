@@ -16,7 +16,7 @@ Cztery tygodnie pracy i deload (zasada 11: co 4-6 tygodni albo wcześniej przy s
 
 **PULL**
 1. Podciąganie (kg+BW): seria szczytowa 1 x 2-3, potem 3 x 5 lżej.
-2. Martwy ciąg trap bar albo rumuński, na zmianę co tydzień. Trap bar: serie robocze po 4. RDL: 4 x 5.
+2. Martwy ciąg trap bar albo rumuński, na zmianę co kolejny trening PULL (zasada 16): to samo ćwiczenie nigdy dwa razy z rzędu, deload nie przerywa rotacji. Przed planowaniem sprawdź w zakładce Serie, który wariant był ostatnio. Trap bar: serie robocze po 4. RDL: 4 x 5.
 3. Wiosłowanie sztangą w opadzie: 3 x 8-10.
 4. Face pull 3 x 20, rotacja zewnętrzna (podgrzebieniowy) 3 x 10-12.
 5. Biceps albo triceps (uginanie z supinacją, francuz), brzuch 3 x 15.
