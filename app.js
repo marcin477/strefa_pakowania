@@ -1,7 +1,7 @@
 'use strict';
 /* Strefa Pakowania: zapis treningu offline, kolejka i synchronizacja z Google Sheets. */
 
-const WERSJA = '1.1.0';
+const WERSJA = '1.1.1';
 
 /* ---------- IndexedDB ---------- */
 const db = (() => {
@@ -396,6 +396,7 @@ function vUstawienia() {
         <button class="btn grow" data-act="pull">Pobierz plan</button>
       </div>
       <button class="btn ghost block" style="margin-top:8px" data-act="export">Kopia kolejki (plik JSON)</button>
+      <button class="btn ghost block" style="margin-top:8px" data-act="update">Sprawdź aktualizację aplikacji</button>
     </div>
     <div class="muted">Wersja ${WERSJA}</div>`;
 }
@@ -472,6 +473,13 @@ document.addEventListener('click', async e => {
       break;
     case 'sync': synchronizuj(false); break;
     case 'pull': pobierzPlan(false); break;
+    case 'update': {
+      const r = 'serviceWorker' in navigator && await navigator.serviceWorker.getRegistration();
+      if (r) await r.update().catch(() => {});
+      toast('Sprawdzam… jeśli jest nowa wersja, aplikacja się przeładuje');
+      setTimeout(() => location.reload(), 2500);
+      break;
+    }
     case 'export': {
       const blob = new Blob([JSON.stringify({ kolejka: S.queue, trening: S.draft }, null, 2)], { type: 'application/json' });
       const a = document.createElement('a');
@@ -509,7 +517,15 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
   await odswiezKolejke();
   if (!S.cfg.url) S.tab = 'ustawienia';
   render();
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator) {
+    // Gdy wejdzie nowa wersja aplikacji, przeładuj stronę (trwający trening jest zapisany w pamięci telefonu).
+    const mialKontroler = !!navigator.serviceWorker.controller;
+    let przeladowano = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (mialKontroler && !przeladowano) { przeladowano = true; location.reload(); }
+    });
+    navigator.serviceWorker.register('sw.js').then(r => r.update()).catch(() => {});
+  }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   if (navigator.onLine) { synchronizuj(true); pobierzPlan(true); }
 })();
