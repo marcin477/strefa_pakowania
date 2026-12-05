@@ -254,7 +254,20 @@ function bootstrap_() {
     });
   }
 
-  return { ok: true, czas: new Date().toISOString(), cwiczenia: cwiczenia, plan: plan, ostatnie: ostatnie, waga: waga, dieta: dieta };
+  // Makrocykl: tygodnie z blokiem, fazą i numerem (do nagłówków w aplikacji)
+  var mk = ss.getSheetByName(ARKUSZ.makro);
+  var nm = ostatniWiersz_(mk);
+  var tygodnie = [];
+  if (nm > 1) {
+    var mr = mk.getRange(2, 1, nm - 1, 6).getValues().filter(function (r) { return r[0] instanceof Date; });
+    var razem = {};
+    mr.forEach(function (r) { var nr = Number(r[4]) || 0; razem[r[2]] = Math.max(razem[r[2]] || 0, nr); });
+    tygodnie = mr.map(function (r) {
+      return { od: klucz_(r[0]), do: r[1] instanceof Date ? klucz_(r[1]) : '', blok: r[2], faza: r[3], nr: r[4], razem: razem[r[2]] || '', opis: r[5] };
+    });
+  }
+
+  return { ok: true, czas: new Date().toISOString(), cwiczenia: cwiczenia, plan: plan, ostatnie: ostatnie, waga: waga, dieta: dieta, tygodnie: tygodnie };
 }
 
 /* ---------- pomocnicze ---------- */

@@ -1,7 +1,7 @@
 'use strict';
 /* Strefa Pakowania: zapis treningu offline, kolejka i synchronizacja z Google Sheets. */
 
-const WERSJA = '1.1.2';
+const WERSJA = '1.2.0';
 
 /* ---------- IndexedDB ---------- */
 const db = (() => {
@@ -152,6 +152,17 @@ function sesjeZPlanu() {
   return [...mapa.values()].sort((a, b) => a.data.localeCompare(b.data));
 }
 
+function tydzienDla(data) {
+  const t = ((S.boot && S.boot.tygodnie) || []).filter(w => w.od <= data && (!w.do || data <= w.do));
+  return t.length ? t[t.length - 1] : null;
+}
+
+function etykietaTygodnia(w) {
+  if (!w) return '';
+  const faza = w.faza ? w.faza.charAt(0).toUpperCase() + w.faza.slice(1) : (w.opis || w.blok || '');
+  return w.nr ? `${faza} ${w.nr}/${w.razem || w.nr}` : faza;
+}
+
 function opisPlanu(p) {
   if (!p) return '';
   const cz = [];
@@ -285,7 +296,7 @@ function vTrening() {
     const przyszle = sesje.filter(s => s.data >= dzisK);
     const minione = sesje.filter(s => s.data < dzisK);
     const pozycja = s => `<button class="btn list-item" data-act="start" data-k="${esc(s.data + '|' + s.sesja)}">
-        <strong>${esc(s.sesja)}</strong> · ${dzienTyg(s.data)} ${dataKrotka(s.data)}
+        <strong>${esc(s.sesja)}</strong> · ${dzienTyg(s.data)} ${dataKrotka(s.data)}${tydzienDla(s.data) ? ' · ' + esc(etykietaTygodnia(tydzienDla(s.data))) : ''}
         <div class="muted">${s.cwiczenia.map(c => esc(c.nazwa)).join(', ')}</div></button>`;
     return `<h2>Trening</h2>
       ${przyszle.length ? `<div class="card"><h3>Z planu</h3><div style="margin-top:8px">${przyszle.map(pozycja).join('')}</div></div>` : ''}
@@ -297,7 +308,8 @@ function vTrening() {
   d.cwiczenia.forEach(c => { if (c.tekst === undefined) c.tekst = tekstZSerii(c.serie); przeliczSerie(c); });
   const nazwy = ((S.boot && S.boot.cwiczenia) || []).map(c => `<option value="${esc(c.nazwa)}">`).join('');
   return `<div class="card">
-      <h2 style="margin:0">${esc(d.sesja)} · ${dzienTyg(d.data)} ${dataKrotka(d.data)}</h2>
+      <h2 style="margin:0">${esc(d.sesja)} · ${dzienTyg(d.data)} ${dataKrotka(d.data)}${tydzienDla(d.data) ? ' · ' + esc(etykietaTygodnia(tydzienDla(d.data))) : ''}</h2>
+      ${tydzienDla(d.data) && tydzienDla(d.data).blok ? `<div class="muted">${esc(tydzienDla(d.data).blok)}</div>` : ''}
       <details style="margin-top:6px"><summary class="muted">zmień datę albo sesję</summary>
         <div class="row">
           <div class="grow"><label>Data</label><input type="date" data-d="data" value="${esc(d.data)}"></div>
