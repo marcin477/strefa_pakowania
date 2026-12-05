@@ -1,7 +1,7 @@
 'use strict';
 /* Strefa Pakowania: zapis treningu offline, kolejka i synchronizacja z Google Sheets. */
 
-const WERSJA = '1.5.1';
+const WERSJA = '1.6.0';
 
 /* ---------- IndexedDB ---------- */
 const db = (() => {
@@ -376,10 +376,13 @@ function vTrening() {
   const d = S.draft;
   d.cwiczenia.forEach(c => { if (c.tekst === undefined) c.tekst = tekstZSerii(c.serie); przeliczSerie(c); });
   const nazwy = ((S.boot && S.boot.cwiczenia) || []).map(c => `<option value="${esc(c.nazwa)}">`).join('');
-  return `<div class="card">
-      <h2 style="margin:0">${esc(d.sesja)} · ${dzienTyg(d.data)} ${dataKrotka(d.data)}${tydzienDla(d.data) ? ' · ' + esc(etykietaTygodnia(tydzienDla(d.data))) : ''}</h2>
-      ${tydzienDla(d.data) && tydzienDla(d.data).blok ? `<div class="muted">${esc(tydzienDla(d.data).blok)}</div>` : ''}
-      <details style="margin-top:6px"><summary class="muted">zmień datę albo sesję</summary>
+  const zrobione = d.cwiczenia.filter(c => c.serie.length).length;
+  const robocze = d.cwiczenia.reduce((a, c) => a + c.serie.filter(x => x.typ !== 'R').length, 0);
+  return `<div class="card hero">
+      <div class="sesja-top"><span class="sesja-nazwa">${esc(d.sesja)}</span>${tydzienDla(d.data) ? `<span class="hero-chip">${esc(etykietaTygodnia(tydzienDla(d.data)))}</span>` : ''}</div>
+      <div class="sesja-pod">${dzienTyg(d.data)} ${dataKrotka(d.data)}${tydzienDla(d.data) && tydzienDla(d.data).blok ? ' · ' + esc(tydzienDla(d.data).blok) : ''}</div>
+      <div class="hero-stat"><span><b>${zrobione}/${d.cwiczenia.length}</b> ćwiczeń</span><span><b>${robocze}</b> serii roboczych</span></div>
+      <details class="hero-zm"><summary>zmień datę albo sesję</summary>
         <div class="row">
           <div class="grow"><label>Data</label><input type="date" data-d="data" value="${esc(d.data)}"></div>
           <div class="grow"><label>Sesja</label><select data-d="sesja">${['PUSH', 'PULL', 'LEGS', 'INNE'].map(s => `<option ${s === d.sesja ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
@@ -390,20 +393,16 @@ function vTrening() {
       ${sesjeZPlanu().filter(s => s.data >= dodajDni(dzis(), -3)).map(s => `<button class="btn list-item" data-act="wczytaj" data-k="${esc(s.data + '|' + s.sesja)}"><strong>${esc(s.sesja)}</strong> · ${dzienTyg(s.data)} ${dataKrotka(s.data)}<div class="muted">${s.cwiczenia.map(c => esc(c.nazwa)).join(', ')}</div></button>`).join('')}</div>` : ''}
     ${d.cwiczenia.map((c, ci) => `
     <div class="card" data-ci="${ci}">
-      <div class="ex-head">
-        <div class="grow">
-          <h3>${esc(c.nazwa)}</h3>
-          ${znacznikiPlanu(c)}
-        </div>
-        <select data-c="status" style="width:auto;min-height:36px;padding:4px 8px;font-size:14px">
-          ${['wykonane', 'przerwane', 'pominięte'].map(s => `<option ${s === c.status ? 'selected' : ''}>${s}</option>`).join('')}
-        </select>
-      </div>
+      <div class="ex-top"><span class="kafl${c.serie.length ? ' ok' : ''}">${c.serie.length ? '✓' : ci + 1}</span><h3 class="ex-nazwa">${esc(c.nazwa)}</h3></div>
+      ${znacznikiPlanu(c)}
       <textarea class="serie-in" data-c="tekst" rows="2" autocapitalize="off" autocomplete="off" spellcheck="false"
         placeholder="${c.jednostka === 'kg+BW' ? 'np. 10x4, 15x5, 27,5x2, 15x5' : c.jednostka === 'poz' ? 'np. 10x12, 11x12, 11x10' : 'np. 60x10, 100x5, 115x5, 115x5'}">${esc(c.tekst)}</textarea>
       <div class="podglad">${podgladHTML(c)}</div>
       <input class="uwagi-in" data-c="uwagi" value="${esc(c.uwagi)}" placeholder="uwagi do ćwiczenia (np. ledwo, łokieć czuć)">
-      <div class="row" style="justify-content:flex-end;margin-top:6px">
+      <div class="row" style="justify-content:space-between;margin-top:6px">
+        <select data-c="status" class="status-sel">
+          ${['wykonane', 'przerwane', 'pominięte'].map(s => `<option ${s === c.status ? 'selected' : ''}>${s}</option>`).join('')}
+        </select>
         <button class="btn small ghost" data-act="del-ex">usuń ćwiczenie</button>
       </div>
     </div>`).join('')}
@@ -415,10 +414,21 @@ function vTrening() {
       <textarea data-d="uwagi" placeholder="samopoczucie, sen, zmęczenie">${esc(d.uwagi)}</textarea>
     </div>
     <div class="muted" style="margin-bottom:8px">Serie wpisuj jako ciężar x powtórzenia, po przecinku: <b>60x10, 100x5, 115x5</b>. Kilka takich samych serii: <b>115x5x3</b>. RIR: <b>115x5@1</b>. Bez ciężaru: <b>x15</b>. Pod polem widać, jak aplikacja odczytała serie: R rozgrzewka, P robocza, D dobicie, T test. Dotknij serii, aby zmienić typ.</div>
-    <div class="sticky-bottom row">
+    <div class="pasek-dolny"><div class="row">
       <button class="btn danger" data-act="cancel">Porzuć</button>
       <button class="btn main grow" data-act="finish">Zakończ trening</button>
-    </div>`;
+    </div></div>`;
+}
+
+function odswiezPostep() {
+  const d = S.draft, st = document.querySelectorAll('.hero-stat b');
+  if (!d || st.length < 2) return;
+  st[0].textContent = `${d.cwiczenia.filter(c => c.serie.length).length}/${d.cwiczenia.length}`;
+  st[1].textContent = d.cwiczenia.reduce((a, c) => a + c.serie.filter(x => x.typ !== 'R').length, 0);
+  document.querySelectorAll('[data-ci]').forEach(el => {
+    const c = d.cwiczenia[Number(el.dataset.ci)], k = el.querySelector('.kafl');
+    if (c && k) { k.classList.toggle('ok', c.serie.length > 0); k.textContent = c.serie.length ? '✓' : Number(el.dataset.ci) + 1; }
+  });
 }
 
 function vWaga() {
@@ -502,46 +512,11 @@ const ms = k => new Date(k + 'T12:00:00').getTime();
 const okr = (v, n = 1) => Math.round(v * 10 ** n) / 10 ** n;
 const znak = v => (v > 0 ? '+' : '') + fmt(v);
 const WYKRESY = {};   // id -> punkty do podpowiedzi
-const PASMO_MASY = [0.3, 0.5];   // zasada 12
-const PARTIE = { 'klatka': 'klatka', 'plecy': 'plecy', 'barki': 'barki', 'tył barku': 'barki', 'nogi': 'nogi i tył', 'tył': 'nogi i tył', 'tył uda': 'nogi i tył', 'czworogłowe': 'nogi i tył', 'dwójki': 'nogi i tył', 'pośladki': 'nogi i tył', 'triceps': 'ramiona', 'biceps': 'ramiona' };
-const KOLEJNOSC_PARTII = ['klatka', 'plecy', 'barki', 'nogi i tył', 'ramiona'];
-
-function tydzienK(k) { const d = new Date(k + 'T12:00:00'); const dz = (d.getDay() + 6) % 7; d.setDate(d.getDate() - dz); return kluczDaty(d); }
 const dataTxt = k => `${dataKrotka(k)}.${k.slice(2, 4)}`;
 
 function odDaty() {
   const z = ZAKRESY.find(x => x[0] === S.zakres) || ZAKRESY[2];
   return z[2] ? kluczDaty(new Date(Date.now() - z[2] * DZIEN_MS)) : '0000';
-}
-
-function tygodnieDeloadu() {
-  return ((S.boot && S.boot.tygodnie) || []).filter(t => /deload/i.test(t.faza || '') && t.od).map(t => [ms(t.od) - DZIEN_MS / 2, ms(t.do || dodajDni(t.od, 6)) + DZIEN_MS / 2]);
-}
-const wDeloadzie = (x, pasy) => pasy.some(p => x >= p[0] && x <= p[1]);
-
-// Tygodnie ćwiczenia: najlepszy e1RM, tonaż, serie robocze, najcięższa seria
-function tygodnieCwiczenia(nazwa) {
-  const g = {};
-  ((S.boot.analityka || {})[nazwa] || []).forEach(p => {
-    const t = tydzienK(p[0]);
-    const w = g[t] || (g[t] = { t, e1: 0, ton: 0, serie: 0, top: null, sesje: 0 });
-    w.sesje++;
-    if (p[1] > w.e1) { w.e1 = p[1]; w.top = p; }
-    w.ton += p[4] || 0;
-    w.serie += p[5] || 0;
-  });
-  return Object.values(g).sort((a, b) => a.t.localeCompare(b.t));
-}
-
-// Nachylenie prostej (kg na tydzień) z ostatnich 8 tygodni bez deloadu
-function tempo(punkty, pasy) {
-  const p = punkty.filter(q => !wDeloadzie(q.x, pasy)).slice(-8);
-  if (p.length < 3) return null;
-  const n = p.length, mx = p.reduce((a, q) => a + q.x, 0) / n, my = p.reduce((a, q) => a + q.y, 0) / n;
-  const sxx = p.reduce((a, q) => a + (q.x - mx) ** 2, 0);
-  if (!sxx) return null;
-  const nach = p.reduce((a, q) => a + (q.x - mx) * (q.y - my), 0) / sxx;   // kg na ms
-  return nach * 7 * DZIEN_MS;
 }
 
 /* ---- wykres w SVG: jedna oś Y, oś X proporcjonalna do czasu ----
@@ -572,7 +547,7 @@ function wykres(id, o) {
   mies.forEach((d, i) => { if (i % co) return; const x = sx(d.getTime()); s += `<line x1="${x}" x2="${x}" y1="${H - B}" y2="${H - B + 5}" class="ch-grid"/><text x="${x}" y="${H - 8}" class="ch-ax" text-anchor="middle">${MIES[d.getMonth()].slice(0, 3)}${d.getMonth() === 0 ? ' ' + String(d.getFullYear()).slice(2) : ''}</text>`; });
   let ostZn = -1e9, rzad = 0;
   (o.znaczniki || []).forEach(m => { if (m.x < xmin || m.x > xmax) return; const x = sx(m.x); rzad = x - ostZn < 130 ? 1 - rzad : 0; ostZn = x; s += `<line x1="${x}" x2="${x}" y1="${T}" y2="${H - B}" class="ch-znak"/><text x="${x + 5}" y="${T + 16 + rzad * 22}" class="ch-ax">${esc(m.txt)}</text>`; });
-  (o.poziome || []).forEach(p => { s += `<line x1="${L}" x2="${W - R}" y1="${sy(p.y)}" y2="${sy(p.y)}" class="ch-cel"/><text x="${W - R}" y="${sy(p.y) - 6}" class="ch-ax" text-anchor="end">${esc(p.txt)}</text>`; });
+  (o.poziome || []).forEach(p => { s += `<line x1="${L}" x2="${W - R}" y1="${sy(p.y)}" y2="${sy(p.y)}" class="ch-cel"/><text x="${L + 6}" y="${sy(p.y) - 6}" class="ch-ax">${esc(p.txt)}</text>`; });
   if (o.slupki) {
     const bw = Math.max(Math.min((W - L - R) / (o.slupki.length + 1) * 0.7, 26), 3);
     o.slupki.forEach(p => { const y0 = sy(0), y1 = sy(p.y); s += `<rect x="${sx(p.x) - bw / 2}" y="${Math.min(y0, y1)}" width="${bw}" height="${Math.max(Math.abs(y1 - y0), 1)}" rx="2" class="${p.cls || 'ch-bar'}"/>`; });
@@ -580,8 +555,18 @@ function wykres(id, o) {
   (o.tlo || []).forEach(p => { s += `<circle cx="${sx(p.x)}" cy="${sy(p.y)}" r="3.5" class="${p.zab ? 'ch-tlo zab' : 'ch-tlo'}"/>`; });
   if (o.proj) s += `<line x1="${sx(o.proj[0].x)}" y1="${sy(o.proj[0].y)}" x2="${sx(o.proj[1].x)}" y2="${sy(o.proj[1].y)}" class="ch-proj"/>`;
   if (o.linia) {
-    s += `<polyline points="${o.linia.map(p => `${sx(p.x)},${sy(p.y)}`).join(' ')}" class="ch-line"/>`;
+    const pts = o.linia.map(p => `${sx(p.x)},${sy(p.y)}`);
+    s += `<defs><linearGradient id="gr-${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="ch-g0"/><stop offset="1" class="ch-g1"/></linearGradient></defs>`;
+    s += `<polygon points="${sx(o.linia[0].x)},${H - B} ${pts.join(' ')} ${sx(o.linia[o.linia.length - 1].x)},${H - B}" fill="url(#gr-${id})"/>`;
+    s += `<polyline points="${pts.join(' ')}" class="ch-line"/>`;
+    const last = o.linia[o.linia.length - 1];
     if (o.linia.length <= 45) o.linia.forEach(p => { s += `<circle cx="${sx(p.x)}" cy="${sy(p.y)}" r="${p.pr ? 7 : 5}" class="${p.pr ? 'ch-dot pr' : 'ch-dot'}"/>`; });
+    if (o.dymek) {
+      const lx = sx(last.x), ly = sy(last.y), t = o.dymek, w = t.length * 12 + 24;
+      const bx = Math.min(Math.max(lx - w / 2, L), W - R - w), by = Math.max(ly - 50, 0);
+      s += `<line x1="${lx}" x2="${lx}" y1="${ly}" y2="${H - B}" class="ch-pion"/><circle cx="${lx}" cy="${ly}" r="8" class="ch-hl stale"/>`;
+      s += `<rect x="${bx}" y="${by}" width="${w}" height="34" rx="17" class="ch-dym"/><text x="${bx + w / 2}" y="${by + 23}" text-anchor="middle" class="ch-dymt">${esc(t)}</text>`;
+    }
   }
   s += `<line class="ch-cross" x1="0" x2="0" y1="${T}" y2="${H - B}" visibility="hidden"/><circle class="ch-hl" r="7" visibility="hidden"/>`;
   WYKRESY[id] = { pts: glowne.map(p => ({ ...p, px: sx(p.x), py: sy(p.y) })), W };
@@ -611,109 +596,41 @@ function podpowiedz(e) {
   tip.style.left = Math.min(Math.max(lewo - tip.offsetWidth / 2, 0), r.width - tip.offsetWidth) + 'px';
 }
 
-/* ---- wyliczenia trenera ---- */
-function analizaBoju(nazwa, pasy) {
-  const tyg = tygodnieCwiczenia(nazwa).filter(w => w.e1 > 0);
-  const pkt = tyg.map(w => ({ x: ms(w.t) + 3 * DZIEN_MS, y: w.e1, w }));
-  let rek = 0;
-  pkt.forEach(p => { p.pr = p.y > rek && rek > 0; rek = Math.max(rek, p.y); });
-  const tem = tempo(pkt, pasy);
+/* ---- karty analityki ---- */
+function kartaBoju(nazwa, id, od) {
+  const dane = ((S.boot.analityka || {})[nazwa] || []).filter(p => p[0] >= od && (p[1] > 0 || p[4] > 0));
+  if (!dane.length) return '';
+  const tryb = (S.trybWyk && S.trybWyk[nazwa]) || 'sila';
+  const bw = jednostkaDla(nazwa) === 'kg+BW';
+  const seria = p => `${bw ? '+' + fmt(okr(p[2] - wagaDnia(p[0]))) : fmt(p[2])}×${p[3]}`;
+  const txt = p => `<b>${dataTxt(p[0])}</b><br>e1RM ${fmt(p[1])} kg<br>najcięższa seria: ${seria(p)}<br>objętość ${fmt(p[4])} kg`;
+  const zE1 = dane.filter(p => p[1] > 0);
+  const naj = zE1.length ? Math.max(...zE1.map(p => p[1])) : 0;
   const cel = S.boot.cele && S.boot.cele[nazwa];
   const celE = cel ? num(cel.e1rm) : null;
-  const ostatni = pkt.length ? pkt[pkt.length - 1] : null;
-  const naj = rek;
-  let prognoza = null;
-  if (celE && naj < celE && tem && tem > 0.1) {
-    const tygDo = (celE - naj) / tem;
-    if (tygDo < 104) prognoza = { x: Date.now() + tygDo * 7 * DZIEN_MS, y: celE };
-  }
-  const ostRek = pkt.filter(p => p.y === naj).pop();
-  const tygBezRek = ostRek ? Math.floor((Date.now() - ostRek.x) / (7 * DZIEN_MS)) : 0;
-  return { tyg, pkt, tem, cel, celE, naj, ostatni, prognoza, tygBezRek };
-}
-
-function stojace(pasy) {
-  const cw = S.boot.cwiczenia || [];
-  const out = [];
-  cw.filter(c => c.rola === 'bój główny' || c.rola === 'pomocnicze').forEach(c => {
-    const a = analizaBoju(c.nazwa, pasy);
-    if (a.pkt.length < 4 || !a.ostatni) return;
-    const poRek = a.pkt.filter(p => p.x > (a.pkt.find(q => q.y === a.naj) || {}).x).length;
-    if (a.tygBezRek >= 3 && poRek >= 2 && (Date.now() - a.ostatni.x) < 21 * DZIEN_MS) out.push({ nazwa: c.nazwa, tyg: a.tygBezRek, naj: a.naj });
-  });
-  return out.sort((a, b) => b.tyg - a.tyg);
-}
-
-function tygodnieMasy() {
-  const g = {};
-  (S.boot.waga || []).forEach(w => {
-    if (w.zab || num(w.masa) === '') return;
-    const t = tydzienK(w.data);
-    (g[t] = g[t] || []).push(num(w.masa));
-  });
-  const dzisT = tydzienK(dzis());
-  return Object.keys(g).sort().map(t => ({ t, x: ms(t) + 3 * DZIEN_MS, sr: okr(g[t].reduce((a, b) => a + b, 0) / g[t].length, 2), n: g[t].length, pelny: t < dzisT }))
-    .map((w, i, a) => ({ ...w, zm: i ? okr(w.sr - a[i - 1].sr, 2) : null }));
-}
-
-function startMasy() {
-  const t = (S.boot.tygodnie || []);
-  let start = null;
-  t.forEach((w, i) => { if (/^masa/i.test(w.blok || '') && (!i || !/^masa/i.test(t[i - 1].blok || ''))) start = w.od; });
-  return start;
-}
-
-function seriePartii() {
-  const cw = {};
-  (S.boot.cwiczenia || []).forEach(c => { const p = PARTIE[String(c.partia || '').split(' /')[0].trim()]; if (p) cw[c.nazwa] = p; });
-  const g = {};
-  Object.entries(S.boot.analityka || {}).forEach(([nz, dni]) => {
-    const p = cw[nz]; if (!p) return;
-    dni.forEach(d => { const t = tydzienK(d[0]); g[t] = g[t] || {}; g[t][p] = (g[t][p] || 0) + (d[5] || 0); });
-  });
-  return g;
-}
-
-function wykonanieTyg() {
-  const g = {};
-  (S.boot.wykonanie || []).forEach(d => {
-    const t = tydzienK(d[0]);
-    const w = g[t] || (g[t] = { ok: 0, prz: 0, pom: 0, nazwy: [] });
-    w.ok += d[1]; w.prz += d[2]; w.pom += d[3]; w.nazwy.push(...d[4].map(n => `${n} (${dataKrotka(d[0])})`));
-  });
-  return g;
-}
-
-/* ---- widoki ---- */
-function kartaBoju(nazwa, id, pasy, od) {
-  const a = analizaBoju(nazwa, pasy);
-  const pkt = a.pkt.filter(p => p.w.t >= tydzienK(od === '0000' ? '2000-01-03' : od));
-  if (!pkt.length) return '';
-  const bw = jednostkaDla(nazwa) === 'kg+BW';
-  const linia = pkt.map(p => ({ x: p.x, y: p.y, pr: p.pr, txt: `<b>tydzień od ${dataTxt(p.w.t)}</b>${p.pr ? ' · rekord' : ''}<br>e1RM ${fmt(p.y)} kg<br>najlepsza seria: ${bw ? '+' + fmt(okr(p.w.top[2] - wagaDnia(p.w.top[0]))) : fmt(p.w.top[2])}×${p.w.top[3]} (${dataKrotka(p.w.top[0])})` }));
-  const tyg = a.tyg.filter(w => w.t >= tydzienK(od === '0000' ? '2000-01-03' : od) && w.ton > 0);
-  const slupki = tyg.map(w => ({ x: ms(w.t) + 3 * DZIEN_MS, y: w.ton, txt: `<b>tydzień od ${dataTxt(w.t)}</b><br>objętość ${fmt(w.ton)} kg<br>${w.serie} serii roboczych, ${w.sesje} ${w.sesje === 1 ? 'sesja' : 'sesje'}` }));
-  const ostT = a.tyg[a.tyg.length - 1];
-  const sr6 = a.tyg.slice(-7, -1);
-  const srTon = sr6.length ? Math.round(sr6.reduce((x, w) => x + w.ton, 0) / sr6.length) : null;
-  const opisTempa = a.tem == null ? 'za mało tygodni na tempo' : `${znak(okr(a.tem, 2))} kg/tydz. (8 tyg. bez deloadu)`;
-  let opisCelu = '';
-  if (a.cel) {
-    if (a.naj >= a.celE) opisCelu = `cel ${fmt(a.cel.ciezar)}×${a.cel.powt} osiągnięty`;
-    else if (a.prognoza) opisCelu = `cel ${fmt(a.cel.ciezar)}×${a.cel.powt}: przy tym tempie ok. ${dataTxt(kluczDaty(new Date(a.prognoza.x)))}`;
-    else opisCelu = `cel ${fmt(a.cel.ciezar)}×${a.cel.powt}: brakuje ${fmt(okr(a.celE - a.naj))} kg e1RM, obecne tempo nie daje prognozy`;
-  }
-  const proj = a.prognoza && pkt.length ? [{ x: pkt[pkt.length - 1].x, y: pkt[pkt.length - 1].y }, a.prognoza] : null;
+  const ost = dane[dane.length - 1];
+  const wyk = tryb === 'sila'
+    ? wykres(id, { dymek: zE1.length ? fmt(zE1[zE1.length - 1][1]) + ' kg' : '', linia: zE1.map(p => ({ x: ms(p[0]), y: p[1], txt: txt(p) })), poziome: celE && celE <= naj * 1.15 ? [{ y: celE, txt: 'cel ' + fmt(celE) }] : [] })
+    : wykres(id, { slupki: dane.filter(p => p[4] > 0).map(p => ({ x: ms(p[0]), y: p[4], txt: txt(p) })) });
+  const glowna = tryb === 'sila'
+    ? `<span><b>${fmt(naj)}</b> kg najlepszy e1RM</span>${cel ? `<span>cel ${fmt(cel.ciezar)}×${cel.powt}${celE > naj ? ` · brakuje ${fmt(okr(celE - naj))} kg` : ' · osiągnięty'}</span>` : ''}`
+    : `<span><b>${fmt(ost[4])}</b> kg objętość ostatniej sesji</span><span>${dataTxt(ost[0])}, ${ost[5]} serii roboczych</span>`;
   return `<div class="card">
-    <div class="ex-head"><h3>${esc(nazwa)}</h3><span class="muted">${a.tyg.length} tyg.</span></div>
-    <div class="ch-kpi"><span><b>${fmt(a.naj)}</b> kg najlepszy e1RM</span><span>${opisTempa}</span>${a.tygBezRek >= 3 ? `<span class="warn-t">bez rekordu od ${a.tygBezRek} tyg.</span>` : ''}</div>
-    ${opisCelu ? `<div class="muted" style="margin-top:4px">${opisCelu}</div>` : ''}
-    <div class="ch-tytul">Siła: najlepszy e1RM w tygodniu</div>
-    ${wykres(id + 's', { linia, pasy, poziome: a.celE && a.celE <= a.naj * 1.15 ? [{ y: a.celE, txt: 'cel ' + fmt(a.celE) }] : [], proj })}
-    <div class="ch-tytul">Objętość: kilogramy razy powtórzenia w tygodniu (bez rozgrzewki)</div>
-    ${wykres(id + 'v', { slupki, pasy, h: 180 })}
-    <div class="muted">ostatni tydzień: ${ostT ? `${fmt(ostT.ton)} kg, ${ostT.serie} serii` : '–'}${srTon != null ? ` · średnio z 6 poprzednich: ${fmt(srTon)} kg` : ''}${bw ? ' · obciążenie liczone z masą ciała' : ''}</div>
+    <div class="ex-head"><h3 class="ex-nazwa">${esc(nazwa)}</h3></div>
+    <div class="seg" data-n="${esc(nazwa)}"><button class="${tryb === 'sila' ? 'on' : ''}" data-act="tryb" data-t="sila">Siła</button><button class="${tryb === 'obj' ? 'on' : ''}" data-act="tryb" data-t="obj">Objętość</button></div>
+    <div class="ch-kpi">${glowna}</div>
+    ${wyk}
   </div>`;
+}
+
+function wierszCw(n, od) {
+  const d = (S.boot.analityka[n] || []).filter(p => p[0] >= od && p[1] > 0);
+  const on = n === S.inne;
+  const naj = d.length ? Math.max(...d.map(p => p[1])) : 0;
+  const tr = d.length > 1 ? d[d.length - 1][1] - d[0][1] : 0;
+  return `<button class="wiersz${on ? ' on' : ''}" data-act="inne" data-n="${esc(n)}"><span class="kafl${tr > 0 ? ' ok' : ''}">${tr > 0 ? '↑' : tr < 0 ? '↓' : '→'}</span>
+      <span class="w-nazwa"><b>${esc(n)}</b><span class="muted">${d.length} sesji</span></span><span class="w-war">${naj ? fmt(naj) + ' kg' : '–'}</span></button>
+    ${on ? kartaBoju(n, 'x', od) : ''}`;
 }
 
 function wagaDnia(k) {
@@ -722,107 +639,39 @@ function wagaDnia(k) {
 }
 
 function vAnalityka() {
-  if (!S.boot || !S.boot.analityka || !S.boot.wykonanie) return `<h2>Analityka</h2><div class="card"><div class="muted">${S.boot ? 'Skrypt w arkuszu, z którego pobrano dane, to starsza wersja. Wklej nowy Code.gs i wdróż go jako nową wersję tego samego wdrożenia (Wdróż → Zarządzaj wdrożeniami → ołówek → Nowa wersja), a potem pobierz dane jeszcze raz.' : 'Brak pobranych danych.'}</div>
+  if (!S.boot || !S.boot.analityka) return `<h2>Analityka</h2><div class="card"><div class="muted">${S.boot ? 'Skrypt w arkuszu to starsza wersja. Wklej nowy Code.gs, wdróż go jako nową wersję tego samego wdrożenia i pobierz dane jeszcze raz.' : 'Brak pobranych danych.'}</div>
       ${S.lastError ? `<div class="warn-box">Ostatni błąd: ${esc(S.lastError)}</div>` : ''}
       <button class="btn main block" style="margin-top:10px" data-act="pull">Pobierz dane z arkusza</button></div>`;
-  const pasy = tygodnieDeloadu();
   const od = odDaty();
   const cw = S.boot.cwiczenia || [];
-  const glowne = cw.filter(c => c.rola === 'bój główny' && tygodnieCwiczenia(c.nazwa).filter(w => w.e1 > 0).length > 1).map(c => c.nazwa);
+  const glowne = cw.filter(c => c.rola === 'bój główny' && (S.boot.analityka[c.nazwa] || []).filter(p => p[1] > 0).length > 1).map(c => c.nazwa);
   const inne = Object.keys(S.boot.analityka).filter(n => !glowne.includes(n) && S.boot.analityka[n].filter(p => p[1] > 0 || p[4] > 0).length > 2).sort((a, b) => a.localeCompare(b, 'pl'));
-  if (!S.inne || !inne.includes(S.inne)) S.inne = inne.includes('Wyciskanie nad głowę (OHP)') ? 'Wyciskanie nad głowę (OHP)' : inne[0];
-
-  // masa
-  const tm = tygodnieMasy();
-  const pelne = tm.filter(w => w.pelny && w.zm != null);
-  const ost4 = pelne.slice(-4);
-  const tempoMasy = ost4.length ? okr(ost4.reduce((a, w) => a + w.zm, 0) / ost4.length, 2) : null;
-  const ost2 = pelne.slice(-2);
-  let sygnalMasy = '';
-  if (ost2.length === 2 && ost2.every(w => w.zm < PASMO_MASY[0])) sygnalMasy = 'Dwa tygodnie poniżej +0,3 kg: kalorie w górę o 100–150 (z. 12).';
-  else if (ost2.length === 2 && ost2.every(w => w.zm > PASMO_MASY[1])) sygnalMasy = 'Dwa tygodnie powyżej +0,5 kg: kalorie w dół o 100–150 (z. 12).';
-  const st = startMasy();
-  const tmZakres = tm.filter(w => w.t >= tydzienK(od === '0000' ? '2000-01-03' : od));
-  const znaczniki = (S.boot.dietaHist || []).map((d, i, a) => ({ x: ms(d.od), txt: `${fmt(d.kcal)} kcal`, kcal: d.kcal, prev: i ? a[i - 1].kcal : null })).filter(d => d.kcal !== d.prev);
-  const lutyK = '2027-02-01';
-  const ostM = tm.filter(w => w.pelny).pop();
-  const prognozaLuty = ostM && tempoMasy != null && ostM.t < lutyK ? okr(ostM.sr + tempoMasy * (ms(lutyK) - ostM.x) / (7 * DZIEN_MS), 1) : null;
-
-  // bilans od startu masy
-  let bilans = '';
-  if (st) {
-    const m0 = tm.find(w => w.t >= tydzienK(st)), m1 = tm.filter(w => w.pelny).pop();
-    const linie = glowne.map(n => {
-      const t = tygodnieCwiczenia(n).filter(w => w.e1 > 0);
-      const przed = t.filter(w => w.t < tydzienK(st)).slice(-4), po = t.filter(w => w.t >= tydzienK(st));
-      const baza = przed.length ? Math.max(...przed.map(w => w.e1)) : (po[0] && po[0].e1);
-      const teraz = po.length ? Math.max(...po.map(w => w.e1)) : null;
-      return baza && teraz ? `<div class="stat"><span>${esc(n)}</span><span>${znak(okr(teraz - baza))} kg e1RM</span></div>` : '';
-    }).join('');
-    if (m0 && m1) bilans = `<div class="ch-tytul">Od startu masy (${dataTxt(st)})</div><div class="stat"><span>Masa ciała (średnie tygodniowe)</span><span>${znak(okr(m1.sr - m0.sr, 1))} kg</span></div>${linie}`;
+  if (!S.inneRecznie && (!S.inne || !inne.includes(S.inne))) S.inne = inne.includes('Wyciskanie nad głowę (OHP)') ? 'Wyciskanie nad głowę (OHP)' : inne[0];
+  const wg = (S.boot.waga || []).filter(w => num(w.masa) !== '' && w.data >= od);
+  const sr = wg.filter(w => num(w.srednia) !== '').map(w => ({ x: ms(w.data), y: num(w.srednia), txt: `<b>${dataTxt(w.data)}</b><br>średnia 7 dni ${fmt(w.srednia)} kg<br>odczyt ${fmt(w.masa)} kg${w.zab ? ' (zaburzony)' : ''}` }));
+  const tlo = wg.map(w => ({ x: ms(w.data), y: num(w.masa), zab: w.zab }));
+  const zmW = sr.length > 1 ? okr(sr[sr.length - 1].y - sr[0].y, 1) : 0;
+  const zCelem = glowne.find(n => S.boot.cele && S.boot.cele[n]);
+  let kafelCel = '';
+  if (zCelem) {
+    const c = S.boot.cele[zCelem], naj = Math.max(0, ...(S.boot.analityka[zCelem] || []).map(p => p[1]));
+    const br = okr(num(c.e1rm) - naj);
+    kafelCel = `<div class="kafel-g hero"><span class="kg-ik">↑</span><div><div class="kg-et">${esc(zCelem)}, cel ${fmt(c.ciezar)}×${c.powt}</div><b>${br > 0 ? 'brakuje ' + fmt(br) + ' kg' : 'osiągnięty'}</b></div></div>`;
   }
-
-  // sygnały trenera
-  const stoi = stojace(pasy);
-  const wt = wykonanieTyg();
-  const tygK = Object.keys(wt).sort();
-  const ost2T = tygK.slice(-2);
-  const pominiete = ost2T.flatMap(t => wt[t].nazwy);
-  const ostDeload = pasy.filter(p => p[1] < Date.now()).pop();
-  const tygOdDeloadu = ostDeload ? Math.floor((Date.now() - ostDeload[1]) / (7 * DZIEN_MS)) : null;
-
-  // objętość partii i wykonanie: ostatnie 6 tygodni
-  const sp = seriePartii();
-  const kol = [...new Set(Object.keys(sp).concat(tygK))].sort().slice(-6);
-  const tabela = `<div class="tab-wrap"><table class="tab"><thead><tr><th></th>${kol.map(t => `<th>${dataKrotka(t)}</th>`).join('')}</tr></thead><tbody>
-    ${KOLEJNOSC_PARTII.map(p => `<tr><td>${p}</td>${kol.map(t => `<td>${(sp[t] && sp[t][p]) || '–'}</td>`).join('')}</tr>`).join('')}
-    <tr class="sum"><td>wykonanie</td>${kol.map(t => { const w = wt[t]; const n = w ? w.ok + w.prz + w.pom : 0; return `<td>${n ? Math.round((w.ok + w.prz * 0.5) / n * 100) + '%' : '–'}</td>`; }).join('')}</tr>
-  </tbody></table></div>`;
-
-  const kafelBoju = n => {
-    const a = analizaBoju(n, pasy);
-    const krotka = n === 'Martwy ciąg trap bar' ? 'Trap bar' : n.replace('Wyciskanie leżąc', 'Wyciskanie leżąc');
-    const prog = a.cel ? (a.naj >= a.celE ? 'cel osiągnięty' : a.prognoza ? `cel ok. ${dataTxt(kluczDaty(new Date(a.prognoza.x)))}` : 'tempo za małe na cel') : '';
-    return `<div class="kafel"><div class="muted">${esc(krotka)}</div><b>${fmt(a.naj)}</b><div class="muted">${a.tem == null ? '–' : znak(okr(a.tem, 1)) + ' kg/tydz.'}${prog ? ' · ' + prog : ''}</div></div>`;
-  };
-  const statusMasy = tempoMasy == null ? '' : tempoMasy < PASMO_MASY[0] ? 'poniżej celu' : tempoMasy > PASMO_MASY[1] ? 'powyżej celu' : 'w celu';
-
+  const kafelWaga = sr.length ? `<div class="kafel-g"><span class="kg-ik">${zmW >= 0 ? '↑' : '↓'}</span><div><div class="kg-et">Masa ciała, średnia</div><b>${fmt(sr[sr.length - 1].y)} kg</b></div></div>` : '';
   return `<h2>Analityka</h2>
-    <div class="chips" style="margin-bottom:12px">${ZAKRESY.map(z => `<button class="chip${(S.zakres || 'all') === z[0] ? ' on' : ''}" data-act="zakres" data-z="${z[0]}">${z[1]}</button>`).join('')}</div>
-
+    <div class="kafle-g">${kafelCel}${kafelWaga}</div>
+    <div class="seg duzy">${ZAKRESY.map(z => `<button class="${(S.zakres || 'all') === z[0] ? 'on' : ''}" data-act="zakres" data-z="${z[0]}">${z[1]}</button>`).join('')}</div>
+    ${glowne.map((n, i) => kartaBoju(n, 'b' + i, od)).join('')}
     <div class="card">
-      <h3>Podsumowanie</h3>
-      <div class="kafle">
-        <div class="kafel"><div class="muted">Masa: tempo 4 tyg.</div><b>${tempoMasy == null ? '–' : znak(tempoMasy) + ' kg'}</b><div class="muted">${statusMasy} (cel +0,3 do +0,5)</div></div>
-        ${glowne.map(kafelBoju).join('')}
-      </div>
-      <div class="ch-tytul">Sygnały</div>
-      ${sygnalMasy ? `<div class="warn-box">${sygnalMasy}</div>` : ''}
-      ${tygOdDeloadu != null ? `<div class="stat"><span>Tygodnie od ostatniego deloadu</span><span>${tygOdDeloadu}</span></div>` : ''}
-      ${stoi.length ? stoi.map(x => `<div class="stat"><span>${esc(x.nazwa)}</span><span class="warn-t">bez rekordu od ${x.tyg} tyg.</span></div>`).join('') : '<div class="stat"><span>Ćwiczenia bez postępu</span><span>brak</span></div>'}
-      ${pominiete.length ? `<div class="stat"><span>Pominięte w ostatnich 2 tyg.</span><span class="r">${esc(pominiete.join(', '))}</span></div>` : ''}
+      <h3>Masa ciała</h3>
+      <div class="ch-kpi"><span><b>${sr.length ? fmt(sr[sr.length - 1].y) : '–'}</b> kg średnia 7 dni</span><span>${znak(zmW)} kg w zakresie</span></div>
+      ${wykres('waga', { linia: sr, tlo, dymek: sr.length ? fmt(sr[sr.length - 1].y) + ' kg' : '' })}
+      <div class="ch-leg"><span><i class="lg-line"></i>średnia 7 dni</span><span><i class="lg-dot"></i>odczyt</span><span><i class="lg-dot zab"></i>zaburzony</span></div>
     </div>
-
-    ${glowne.map((n, i) => kartaBoju(n, 'b' + i, pasy, od)).join('')}
-
-    <div class="card">
-      <h3>Masa i dieta</h3>
-      <div class="ch-kpi"><span><b>${ostM ? fmt(ostM.sr) : '–'}</b> kg średnia ostatniego pełnego tygodnia</span>${prognozaLuty ? `<span>prognoza na 1.02: ok. ${fmt(prognozaLuty)} kg</span>` : ''}</div>
-      <div class="ch-tytul">Średnia tygodniowa masy (bez dni zaburzonych), pionowe kreski to zmiany kalorii</div>
-      ${wykres('mw', { linia: tmZakres.map(w => ({ x: w.x, y: w.sr, txt: `<b>tydzień od ${dataTxt(w.t)}</b><br>średnia ${fmt(w.sr)} kg (${w.n} odcz.)${w.zm != null ? `<br>zmiana ${znak(w.zm)} kg` : ''}${w.pelny ? '' : '<br>tydzień w toku'}` })), znaczniki })}
-      <div class="ch-tytul">Zmiana tydzień do tygodnia, zielony pas to cel +0,3 do +0,5 kg</div>
-      ${wykres('mz', { slupki: tmZakres.filter(w => w.zm != null && w.pelny).map(w => ({ x: w.x, y: w.zm, cls: w.zm >= PASMO_MASY[0] && w.zm <= PASMO_MASY[1] ? 'ch-bar' : 'ch-bar poza', txt: `<b>tydzień od ${dataTxt(w.t)}</b><br>zmiana ${znak(w.zm)} kg<br>${w.zm < PASMO_MASY[0] ? 'poniżej celu' : w.zm > PASMO_MASY[1] ? 'powyżej celu' : 'w celu'}` })), pasY: PASMO_MASY, h: 180 })}
-      ${bilans}
-    </div>
-
-    <div class="card">
-      <h3>Objętość i wykonanie</h3>
-      <div class="muted" style="margin:4px 0 8px">Serie robocze na partię w tygodniu (zapisane serie, bez rozgrzewki) i odsetek wykonanych ćwiczeń z planu. Kolumny to poniedziałki.</div>
-      ${tabela}
-    </div>
-
-    ${inne.length ? `<div class="card"><label>Pozostałe ćwiczenia</label><select id="aInne">${inne.map(n => `<option${n === S.inne ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></div>${kartaBoju(S.inne, 'x', pasy, od) || '<div class="card muted">To ćwiczenie nie ma zapisanych ciężarów.</div>'}` : ''}
-    <div class="muted">e1RM = ciężar × (1 + powtórzenia/30) z najlepszej serii roboczej (wzór Epleya, 1–12 powtórzeń). Szare pasy to tygodnie deloadu, większe kropki to rekordy, przerywana linia to prognoza przy obecnym tempie. Dotknij wykresu, żeby zobaczyć szczegóły.</div>`;
+    ${inne.length ? `<div class="sekcja"><h3>Pozostałe ćwiczenia</h3></div>
+      ${inne.map(n => wierszCw(n, od)).join('')}` : ''}
+    <div class="muted">e1RM = ciężar × (1 + powtórzenia/30) z najlepszej serii roboczej sesji. Objętość = suma ciężar × powtórzenia bez rozgrzewki. Dotknij wykresu, żeby zobaczyć szczegóły.</div>`;
 }
 
 /* ---------- waga: podział na miesiące ---------- */
@@ -903,6 +752,8 @@ document.addEventListener('click', async e => {
     }
     case 'przeglad': kopiujPolecenie(); return;
     case 'zakres': S.zakres = b.dataset.z; render(); return;
+    case 'inne': S.inne = S.inne === b.dataset.n ? '' : b.dataset.n; S.inneRecznie = true; render(); return;
+    case 'tryb': { const n = b.closest('[data-n]').dataset.n; S.trybWyk = S.trybWyk || {}; S.trybWyk[n] = b.dataset.t; render(); return; }
     case 'dieta':
       await doKolejki('dieta', { data: dzis(), ocena: b.dataset.o, uwagi: ($('#dUwagi').value || '').trim() });
       document.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === b));
@@ -943,14 +794,13 @@ document.addEventListener('input', e => {
   const c = S.draft.cwiczenia[Number(ciEl.dataset.ci)];
   if (t.dataset.c) {
     c[t.dataset.c] = t.value;
-    if (t.dataset.c === 'tekst') { przeliczSerie(c); ciEl.querySelector('.podglad').innerHTML = podgladHTML(c); }
+    if (t.dataset.c === 'tekst') { przeliczSerie(c); ciEl.querySelector('.podglad').innerHTML = podgladHTML(c); odswiezPostep(); }
     zapiszDraft();
   }
 });
 
 document.addEventListener('pointerdown', podpowiedz);
 document.addEventListener('pointermove', e => { if (e.buttons || e.pointerType === 'mouse') podpowiedz(e); });
-document.addEventListener('change', e => { if (e.target.id === 'aInne') { S.inne = e.target.value; render(); } });
 
 window.addEventListener('online', () => synchronizuj(true));
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') synchronizuj(true); });
