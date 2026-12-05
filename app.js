@@ -1,7 +1,7 @@
 'use strict';
 /* Strefa Pakowania: zapis treningu offline, kolejka i synchronizacja z Google Sheets. */
 
-const WERSJA = '1.5.0';
+const WERSJA = '1.5.1';
 
 /* ---------- IndexedDB ---------- */
 const db = (() => {
@@ -225,6 +225,23 @@ function opisPlanu(p) {
   return s;
 }
 
+// Plan i ostatni trening jako osobne znaczniki; uwagi planu bez numerów zasad
+function znacznikiPlanu(c) {
+  const p = c.planObj;
+  const tagi = [];
+  let uw = '';
+  if (p) {
+    const cz = [];
+    if (p.serie || p.powt) cz.push(`${p.serie || '?'}x${p.powt || '?'}`);
+    if (p.ciezar !== '' && p.ciezar != null) cz.push(p.jednostka === 'kg+BW' ? `+${fmt(p.ciezar)} kg` : p.jednostka === 'poz' ? `poz. ${fmt(p.ciezar)}` : `${fmt(p.ciezar)} ${p.jednostka || 'kg'}`);
+    if (cz.length) tagi.push(`<span class="tag plan-t">plan: ${esc(cz.join(', '))}</span>`);
+    if (p.rir !== '' && p.rir != null && !/^\d{4}-\d\d-\d\dT/.test(String(p.rir))) tagi.push(`<span class="tag">RIR ${esc(p.rir)}</span>`);
+    uw = String(p.uwagi || '').replace(/\s*\((z\.|zasada)[^)]*\)/g, '').replace(/[;,]\s*$/, '').trim();
+  } else if (c.plan) tagi.push(`<span class="tag plan-t">plan: ${esc(c.plan)}</span>`);
+  const o = ostatnioTekst(c.nazwa);
+  return `${tagi.length ? `<div class="tagi">${tagi.join('')}</div>` : ''}${o ? `<div class="tagi"><span class="tag last-t">${esc(o)}</span></div>` : ''}${uw ? `<div class="plan-uw">${esc(uw)}</div>` : ''}`;
+}
+
 function jednostkaDla(nazwa) {
   const c = ((S.boot && S.boot.cwiczenia) || []).find(x => x.nazwa === nazwa);
   return c ? c.jednostka : 'kg';
@@ -234,8 +251,9 @@ function ostatnioTekst(nazwa) {
   const o = S.boot && S.boot.ostatnie && S.boot.ostatnie[nazwa];
   if (!o) return '';
   const robocze = o.serie.filter(s => s.typ !== 'R');
-  const s = (robocze.length ? robocze : o.serie).map(x => `${fmt(x.ciezar)}×${x.powt}`).join(', ');
-  return `ostatnio ${dataPL(o.data)}: ${s}`;
+  const bw = jednostkaDla(nazwa) === 'kg+BW';
+  const s = (robocze.length ? robocze : o.serie).map(x => `${bw && num(x.ciezar) > 0 ? '+' : ''}${fmt(x.ciezar)}×${x.powt}`).join(', ');
+  return `ostatni trening: ${dataPL(o.data)}: ${s}`;
 }
 
 function nowyTrening(sesja) {
@@ -375,8 +393,7 @@ function vTrening() {
       <div class="ex-head">
         <div class="grow">
           <h3>${esc(c.nazwa)}</h3>
-          ${c.plan ? `<div class="plan">plan: ${esc(c.plan)}</div>` : ''}
-          ${ostatnioTekst(c.nazwa) ? `<div class="last">${esc(ostatnioTekst(c.nazwa))}</div>` : ''}
+          ${znacznikiPlanu(c)}
         </div>
         <select data-c="status" style="width:auto;min-height:36px;padding:4px 8px;font-size:14px">
           ${['wykonane', 'przerwane', 'pominięte'].map(s => `<option ${s === c.status ? 'selected' : ''}>${s}</option>`).join('')}

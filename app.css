@@ -120,3 +120,8 @@ textarea { min-height: 64px; resize: vertical; }
 .tab td { text-align: right; padding: 6px; border-top: 1px solid var(--line); }
 .tab td:first-child, .tab th:first-child { text-align: left; white-space: nowrap; }
 .tab tr.sum td { color: var(--muted); }
+.tagi { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.tag { display: inline-block; border: 1px solid var(--line); background: var(--panel2); border-radius: 8px; padding: 3px 8px; font-size: 13.5px; line-height: 1.35; }
+.tag.plan-t { border-color: rgba(242, 169, 59, .55); color: var(--accent); }
+.tag.last-t { color: var(--muted); }
+.plan-uw { color: var(--muted); font-size: 13px; margin-top: 6px; }
