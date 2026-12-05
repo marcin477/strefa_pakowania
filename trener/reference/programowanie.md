@@ -3,7 +3,7 @@
 Wzorce wzięte z historii treningów (Serie, listopad 2026). Służą jako punkt wyjścia. Gdy dane z ostatnich tygodni pokazują inny układ, obowiązują dane.
 
 ## Układ tygodnia
-Trzy sesje: PULL (wtorek), PUSH (czwartek), LEGS (sobota). Wyciskanie leżąc pojawia się dwa razy w tygodniu: klasycznie w PUSH i jako skos ujemny z pauzą w LEGS. Bieganie jest poza planem i obciąża nogi (zasada 10).
+Trzy sesje, zawsze w te same dni: PULL (poniedziałek), PUSH (środa), LEGS (piątek). Wyciskanie leżąc pojawia się dwa razy w tygodniu: klasycznie w PUSH i jako skos ujemny z pauzą w LEGS. Bieganie jest poza planem i obciąża nogi (zasada 10).
 
 ## Mezocykl
 Cztery tygodnie pracy i deload (zasada 11: co 4-6 tygodni albo wcześniej przy sygnałach zmęczenia).

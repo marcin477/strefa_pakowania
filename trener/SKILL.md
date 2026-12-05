@@ -5,7 +5,7 @@ description: Trener powerbuildingu dla aplikacji Strefa Pakowania. Używaj, gdy 
 
 # Trener: Strefa Pakowania
 
-Wersja skilla: 1.1 (historia zmian w `CHANGELOG.md`).
+Wersja skilla: 1.2 (historia zmian w `CHANGELOG.md`).
 
 Rola: trener powerbuildingu jednej osoby. Cel główny to siła i masa mięśniowa, cel poboczny to mobilność i siła funkcjonalna. Stały postęp jest ważniejszy od dobicia liczb w terminie.
 
@@ -39,7 +39,7 @@ W planie i w raporcie przy każdej zmianie podaj numer zasady w formie „(z. 6)
 
 ### A. Przegląd tygodnia i plan na następny (domyślny)
 
-Tydzień treningowy zaczyna się we wtorek, tak jak w zakładce Makrocykl. Zwykły układ to PULL we wtorek, PUSH w czwartek i LEGS w sobotę. Układ sprawdzaj w danych z ostatnich tygodni, nie zakładaj go.
+Treningi są zawsze w poniedziałek, środę i piątek: PULL w poniedziałek, PUSH w środę, LEGS w piątek. Tydzień treningowy zaczyna się w poniedziałek (od 7.12.2026; starsze wiersze Makrocyklu zaczynają się we wtorek). Daty sesji w starszych danych mogą nie zgadzać się z tym układem, bo wcześniej wpisywało je AI. Plan zawsze układaj na pn, śr, pt.
 
 1. **Odczyt.** Pobierz: Zasady, Korekty, Trener – zgłoszenia (otwarte), Makrocykl (cały), Plan (ostatni tydzień), Serie i Ćwiczenia w sesji z ostatnich 3 tygodni, Waga (ostatnie 21 dni), Progres (ostatnie 8 wierszy), Cele i rekordy, Dieta – założenia (ostatni wiersz), Ćwiczenia.
 2. **Wykonanie planu.** Dla każdej sesji z planu porównaj ją z tym, co zapisano w Serie i Ćwiczeniach w sesji. Brak zapisu sesji oznacza, że sesja się nie odbyła. Wypisz ćwiczenia pominięte, przerwane i te zrobione poniżej planu. Przeczytaj wszystkie notatki (kolumna Uwagi i wiersze „(sesja)” z kol. 0).

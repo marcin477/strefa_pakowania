@@ -2,6 +2,9 @@
 
 Każda poprawka skilla dostaje nową wersję. Zgłoszenia, które do niej doprowadziły, mają w zakładce „Trener – zgłoszenia” status „wprowadzone” i numer wersji.
 
+## 1.2 (2026-12-05)
+- Dni treningowe: zawsze pn (PULL), śr (PUSH), pt (LEGS); tydzień od poniedziałku. Zgłoszenie z 2026-12-05.
+
 ## 1.1 (2026-12-05)
 - Etap redukcji po lutym 2027: sekcje „Przejście z masy na redukcję” i „Redukcja” w programowaniu, zasady 13 i 14 w arkuszu.
 - Dobór ćwiczeń: trener proponuje nowe ćwiczenia i zamiany z uzasadnieniem, zasada 15.

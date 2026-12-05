@@ -17,7 +17,7 @@ Statusy: wykonane, zrobione (akcesoria bez zapisu serii), przerwane, pominięte,
 ## Waga
 A Data · B Masa · C Uwagi · D Zaburzony (TAK, gdy dzień nietypowy: alkohol, sauna, choroba, święta) · E Średnia 7 dni (formuła, bez dni zaburzonych)
 
-## Makrocykl (jeden tydzień w wierszu, tydzień od wtorku)
+## Makrocykl (jeden tydzień w wierszu, od 7.12.2026 tydzień od poniedziałku, wcześniej od wtorku)
 A Tydzień od · B Do · C Blok (np. „Mezocykl listopad”, „Redukcja”) · D Faza (akumulacja, intensyfikacja, deload, powrót) · E Nr tygodnia w bloku · F Opis (np. „Mezocykl listopad T4”, z niego bierze się kolumna Tydzień w Serie) · G Średnia masa (formuła) · H Zmiana kg (formuła) · I Dieta trzymana (tak/częściowo/nie, wpisuje aplikacja) · J kcal (formuła z Dieta – założenia) · K Uwagi
 
 Nowy tydzień: dopisz wiersz z A-F i K jako wartościami, a w G, H, J skopiuj formuły z wiersza wyżej i zmień w nich numery wierszy.
