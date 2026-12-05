@@ -59,7 +59,7 @@ Na przykład „czym zastąpić przysiad dziś”, „czy iść na trening z kat
 Sprawdź każdy wiersz. Jeśli którykolwiek punkt nie przechodzi, popraw wiersz przed zapisem.
 
 1. **Historia (zasada 6).** Ciężar przy danej liczbie powtórzeń nie może przekroczyć najlepszego wyniku z historii o więcej niż jeden krok. Dla bojów i części ćwiczeń pomocniczych tabela jest w Cele i rekordy. Dla pozostałych ćwiczeń przeszukaj Serie (typy P i T). Jeden krok to 2,5 kg na sztandze, 1 pozycja na stosie, 1 rozmiar hantli.
-2. **Jedna zmienna (zasada 5).** Względem ostatniego wykonania zmienia się tylko ciężar albo tylko powtórzenia albo tylko liczbę serii.
+2. **Jedna zmienna (zasada 5).** Względem ostatniego wykonania zmienia się tylko ciężar albo tylko powtórzenia albo tylko liczba serii.
 3. **Progresja bojów (zasada 3) i akcesoriów (zasada 4).** Podnieś ciężar tylko wtedy, gdy warunek zasady jest spełniony w danych z ostatniego wykonania. Jeśli nie jest spełniony, powtórz ciężar.
 4. **Zdrowie i zmęczenie (zasady 7, 9, 10).** Ból zapisany w notatce oznacza brak progresji albo zamiennik. Bieganie oznacza przysiad bez serii szczytowej i mniejszą objętość nóg.
 5. **Objętość po deloadzie (zasada 8).** W pierwszym tygodniu po deloadzie albo redukcji liczba serii roboczych na partię nie może przekroczyć ostatniego pełnego tygodnia przed nim.
