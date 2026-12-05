@@ -1,7 +1,7 @@
 'use strict';
 /* Strefa Pakowania: zapis treningu offline, kolejka i synchronizacja z Google Sheets. */
 
-const WERSJA = '1.4.2';
+const WERSJA = '1.5.0';
 
 /* ---------- IndexedDB ---------- */
 const db = (() => {
@@ -368,6 +368,8 @@ function vTrening() {
         </div>
       </details>
     </div>
+    ${!d.cwiczenia.length && sesjeZPlanu().length ? `<div class="card"><h3>Ten trening nie ma ćwiczeń</h3><div class="muted" style="margin:4px 0 8px">Wczytaj sesję z planu albo dodaj ćwiczenia ręcznie niżej.</div>
+      ${sesjeZPlanu().filter(s => s.data >= dodajDni(dzis(), -3)).map(s => `<button class="btn list-item" data-act="wczytaj" data-k="${esc(s.data + '|' + s.sesja)}"><strong>${esc(s.sesja)}</strong> · ${dzienTyg(s.data)} ${dataKrotka(s.data)}<div class="muted">${s.cwiczenia.map(c => esc(c.nazwa)).join(', ')}</div></button>`).join('')}</div>` : ''}
     ${d.cwiczenia.map((c, ci) => `
     <div class="card" data-ci="${ci}">
       <div class="ex-head">
@@ -478,59 +480,100 @@ function vUstawienia() {
 /* ---------- analityka i wykresy ---------- */
 const MIES = ['styczeń', 'luty', 'marzec', 'kwiecień', 'maj', 'czerwiec', 'lipiec', 'sierpień', 'wrzesień', 'październik', 'listopad', 'grudzień'];
 const ZAKRESY = [['3m', '3 mies.', 92], ['6m', '6 mies.', 183], ['all', 'wszystko', 0]];
+const DZIEN_MS = 864e5;
 const ms = k => new Date(k + 'T12:00:00').getTime();
 const okr = (v, n = 1) => Math.round(v * 10 ** n) / 10 ** n;
-const WYKRESY = {};   // id -> dane do podpowiedzi
+const znak = v => (v > 0 ? '+' : '') + fmt(v);
+const WYKRESY = {};   // id -> punkty do podpowiedzi
+const PASMO_MASY = [0.3, 0.5];   // zasada 12
+const PARTIE = { 'klatka': 'klatka', 'plecy': 'plecy', 'barki': 'barki', 'tył barku': 'barki', 'nogi': 'nogi i tył', 'tył': 'nogi i tył', 'tył uda': 'nogi i tył', 'czworogłowe': 'nogi i tył', 'dwójki': 'nogi i tył', 'pośladki': 'nogi i tył', 'triceps': 'ramiona', 'biceps': 'ramiona' };
+const KOLEJNOSC_PARTII = ['klatka', 'plecy', 'barki', 'nogi i tył', 'ramiona'];
 
-function odcinek(lista, klucz) {
+function tydzienK(k) { const d = new Date(k + 'T12:00:00'); const dz = (d.getDay() + 6) % 7; d.setDate(d.getDate() - dz); return kluczDaty(d); }
+const dataTxt = k => `${dataKrotka(k)}.${k.slice(2, 4)}`;
+
+function odDaty() {
   const z = ZAKRESY.find(x => x[0] === S.zakres) || ZAKRESY[2];
-  if (!z[2] || !lista.length) return lista;
-  const od = kluczDaty(new Date(Date.now() - z[2] * 864e5));
-  return lista.filter(p => klucz(p) >= od);
+  return z[2] ? kluczDaty(new Date(Date.now() - z[2] * DZIEN_MS)) : '0000';
+}
+
+function tygodnieDeloadu() {
+  return ((S.boot && S.boot.tygodnie) || []).filter(t => /deload/i.test(t.faza || '') && t.od).map(t => [ms(t.od) - DZIEN_MS / 2, ms(t.do || dodajDni(t.od, 6)) + DZIEN_MS / 2]);
+}
+const wDeloadzie = (x, pasy) => pasy.some(p => x >= p[0] && x <= p[1]);
+
+// Tygodnie ćwiczenia: najlepszy e1RM, tonaż, serie robocze, najcięższa seria
+function tygodnieCwiczenia(nazwa) {
+  const g = {};
+  ((S.boot.analityka || {})[nazwa] || []).forEach(p => {
+    const t = tydzienK(p[0]);
+    const w = g[t] || (g[t] = { t, e1: 0, ton: 0, serie: 0, top: null, sesje: 0 });
+    w.sesje++;
+    if (p[1] > w.e1) { w.e1 = p[1]; w.top = p; }
+    w.ton += p[4] || 0;
+    w.serie += p[5] || 0;
+  });
+  return Object.values(g).sort((a, b) => a.t.localeCompare(b.t));
+}
+
+// Nachylenie prostej (kg na tydzień) z ostatnich 8 tygodni bez deloadu
+function tempo(punkty, pasy) {
+  const p = punkty.filter(q => !wDeloadzie(q.x, pasy)).slice(-8);
+  if (p.length < 3) return null;
+  const n = p.length, mx = p.reduce((a, q) => a + q.x, 0) / n, my = p.reduce((a, q) => a + q.y, 0) / n;
+  const sxx = p.reduce((a, q) => a + (q.x - mx) ** 2, 0);
+  if (!sxx) return null;
+  const nach = p.reduce((a, q) => a + (q.x - mx) * (q.y - my), 0) / sxx;   // kg na ms
+  return nach * 7 * DZIEN_MS;
+}
+
+/* ---- wykres w SVG: jedna oś Y, oś X proporcjonalna do czasu ----
+   o.linia: [{x,y,txt,pr}], o.slupki: [{x,y,txt}], o.tlo: [{x,y,zab}], o.pasy: [[x0,x1]] (deload),
+   o.znaczniki: [{x,txt}], o.poziome: [{y,txt}], o.pasY: [y0,y1], o.proj: [{x,y},{x,y}], o.od0: oś od zera */
+function wykres(id, o) {
+  const W = 600, H = o.h || 250, L = 56, R = 14, T = 18, B = 34;
+  const glowne = o.linia || o.slupki || [];
+  if (glowne.length < 2) return '<div class="muted">Za mało danych na wykres.</div>';
+  const ys = glowne.map(p => p.y).concat((o.tlo || []).map(p => p.y), (o.poziome || []).map(p => p.y), o.pasY || [], (o.proj || []).map(p => p.y));
+  let ymin = Math.min(...ys), ymax = Math.max(...ys);
+  if (o.od0 || o.slupki) { ymin = Math.min(0, ymin); ymax = Math.max(0, ymax); }
+  const k = krokOsi(ymin, ymax);
+  ymin = Math.floor(ymin / k) * k; ymax = Math.ceil(ymax / k) * k; if (ymax === ymin) ymax += k;
+  const xs = glowne.map(p => p.x).concat((o.proj || []).map(p => p.x));
+  let xmin = Math.min(...xs), xmax = Math.max(...xs);
+  const polS = o.slupki ? 3.5 * DZIEN_MS : 0; xmin -= polS; xmax += polS;
+  const sx = x => L + (x - xmin) / ((xmax - xmin) || 1) * (W - L - R);
+  const sy = y => T + (1 - (y - ymin) / (ymax - ymin)) * (H - T - B);
+  let s = '';
+  (o.pasy || []).forEach(([a, b]) => { if (b < xmin || a > xmax) return; const x0 = sx(Math.max(a, xmin)), x1 = sx(Math.min(b, xmax)); s += `<rect x="${x0}" y="${T}" width="${Math.max(x1 - x0, 2)}" height="${H - T - B}" class="ch-pas"/>`; });
+  if (o.pasY) s += `<rect x="${L}" y="${sy(o.pasY[1])}" width="${W - L - R}" height="${sy(o.pasY[0]) - sy(o.pasY[1])}" class="ch-pasY"/>`;
+  for (let y = ymin; y <= ymax + 1e-9; y += k) s += `<line x1="${L}" x2="${W - R}" y1="${sy(y)}" y2="${sy(y)}" class="ch-grid"/><text x="${L - 8}" y="${sy(y) + 6}" class="ch-ax" text-anchor="end">${fmt(okr(y, 2))}</text>`;
+  const mies = [];
+  const d0 = new Date(xmin);
+  for (let d = new Date(d0.getFullYear(), d0.getMonth() + 1, 1); d.getTime() <= xmax; d.setMonth(d.getMonth() + 1)) mies.push(new Date(d));
+  const co = Math.ceil(mies.length / 6) || 1;
+  mies.forEach((d, i) => { if (i % co) return; const x = sx(d.getTime()); s += `<line x1="${x}" x2="${x}" y1="${H - B}" y2="${H - B + 5}" class="ch-grid"/><text x="${x}" y="${H - 8}" class="ch-ax" text-anchor="middle">${MIES[d.getMonth()].slice(0, 3)}${d.getMonth() === 0 ? ' ' + String(d.getFullYear()).slice(2) : ''}</text>`; });
+  let ostZn = -1e9, rzad = 0;
+  (o.znaczniki || []).forEach(m => { if (m.x < xmin || m.x > xmax) return; const x = sx(m.x); rzad = x - ostZn < 130 ? 1 - rzad : 0; ostZn = x; s += `<line x1="${x}" x2="${x}" y1="${T}" y2="${H - B}" class="ch-znak"/><text x="${x + 5}" y="${T + 16 + rzad * 22}" class="ch-ax">${esc(m.txt)}</text>`; });
+  (o.poziome || []).forEach(p => { s += `<line x1="${L}" x2="${W - R}" y1="${sy(p.y)}" y2="${sy(p.y)}" class="ch-cel"/><text x="${W - R}" y="${sy(p.y) - 6}" class="ch-ax" text-anchor="end">${esc(p.txt)}</text>`; });
+  if (o.slupki) {
+    const bw = Math.max(Math.min((W - L - R) / (o.slupki.length + 1) * 0.7, 26), 3);
+    o.slupki.forEach(p => { const y0 = sy(0), y1 = sy(p.y); s += `<rect x="${sx(p.x) - bw / 2}" y="${Math.min(y0, y1)}" width="${bw}" height="${Math.max(Math.abs(y1 - y0), 1)}" rx="2" class="${p.cls || 'ch-bar'}"/>`; });
+  }
+  (o.tlo || []).forEach(p => { s += `<circle cx="${sx(p.x)}" cy="${sy(p.y)}" r="3.5" class="${p.zab ? 'ch-tlo zab' : 'ch-tlo'}"/>`; });
+  if (o.proj) s += `<line x1="${sx(o.proj[0].x)}" y1="${sy(o.proj[0].y)}" x2="${sx(o.proj[1].x)}" y2="${sy(o.proj[1].y)}" class="ch-proj"/>`;
+  if (o.linia) {
+    s += `<polyline points="${o.linia.map(p => `${sx(p.x)},${sy(p.y)}`).join(' ')}" class="ch-line"/>`;
+    if (o.linia.length <= 45) o.linia.forEach(p => { s += `<circle cx="${sx(p.x)}" cy="${sy(p.y)}" r="${p.pr ? 7 : 5}" class="${p.pr ? 'ch-dot pr' : 'ch-dot'}"/>`; });
+  }
+  s += `<line class="ch-cross" x1="0" x2="0" y1="${T}" y2="${H - B}" visibility="hidden"/><circle class="ch-hl" r="7" visibility="hidden"/>`;
+  WYKRESY[id] = { pts: glowne.map(p => ({ ...p, px: sx(p.x), py: sy(p.y) })), W };
+  return `<div class="chart" data-chart="${id}"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="wykres">${s}</svg><div class="ch-tip" hidden></div></div>`;
 }
 
 function krokOsi(min, max) {
   const r = max - min || 1;
-  const k = [1, 2, 2.5, 5, 10, 20, 25, 50].find(s => r / s <= 5) || 100;
-  return k;
-}
-
-/* Wykres liniowy w SVG: jedna oś Y, oś X proporcjonalna do czasu.
-   seria: [{x: ms, y, txt}], tlo: opcjonalne punkty surowe (waga), cel: liczba */
-function wykres(id, { seria, tlo = [], cel = null, jedn = 'kg' }) {
-  const W = 600, H = 260, L = 52, R = 12, T = 16, B = 34;
-  const wszystkie = seria.concat(tlo);
-  if (seria.length < 2) return '<div class="muted">Za mało danych na wykres.</div>';
-  let ymin = Math.min(...wszystkie.map(p => p.y)), ymax = Math.max(...wszystkie.map(p => p.y));
-  if (cel != null && cel <= ymax * 1.15) ymax = Math.max(ymax, cel);
-  const k = krokOsi(ymin, ymax);
-  ymin = Math.floor(ymin / k) * k; ymax = Math.ceil(ymax / k) * k;
-  if (ymax === ymin) ymax += k;
-  const xmin = Math.min(...wszystkie.map(p => p.x)), xmax = Math.max(...wszystkie.map(p => p.x));
-  const sx = x => L + (x - xmin) / ((xmax - xmin) || 1) * (W - L - R);
-  const sy = y => T + (1 - (y - ymin) / (ymax - ymin)) * (H - T - B);
-  let s = '';
-  for (let y = ymin; y <= ymax + 1e-9; y += k) {
-    s += `<line x1="${L}" x2="${W - R}" y1="${sy(y)}" y2="${sy(y)}" class="ch-grid"/><text x="${L - 6}" y="${sy(y) + 4}" class="ch-ax" text-anchor="end">${fmt(okr(y))}</text>`;
-  }
-  // etykiety miesięcy na osi X (co tyle, żeby się nie zderzały)
-  const d0 = new Date(xmin), mies = [];
-  for (let d = new Date(d0.getFullYear(), d0.getMonth() + 1, 1); d.getTime() <= xmax; d.setMonth(d.getMonth() + 1)) mies.push(new Date(d));
-  const co = Math.ceil(mies.length / 6) || 1;
-  mies.forEach((d, i) => {
-    if (i % co) return;
-    const x = sx(d.getTime());
-    s += `<line x1="${x}" x2="${x}" y1="${H - B}" y2="${H - B + 4}" class="ch-grid"/><text x="${x}" y="${H - 10}" class="ch-ax" text-anchor="middle">${MIES[d.getMonth()].slice(0, 3)}${d.getMonth() === 0 ? ' ' + String(d.getFullYear()).slice(2) : ''}</text>`;
-  });
-  if (cel != null && cel <= ymax) {
-    s += `<line x1="${L}" x2="${W - R}" y1="${sy(cel)}" y2="${sy(cel)}" class="ch-cel"/><text x="${W - R}" y="${sy(cel) - 4}" class="ch-ax" text-anchor="end">cel ${fmt(cel)}</text>`;
-  }
-  tlo.forEach(p => { s += `<circle cx="${sx(p.x)}" cy="${sy(p.y)}" r="3.5" class="${p.zab ? 'ch-tlo zab' : 'ch-tlo'}"/>`; });
-  s += `<polyline points="${seria.map(p => `${sx(p.x)},${sy(p.y)}`).join(' ')}" class="ch-line"/>`;
-  if (seria.length <= 40) seria.forEach(p => { s += `<circle cx="${sx(p.x)}" cy="${sy(p.y)}" r="5.5" class="ch-dot"/>`; });
-  s += `<line class="ch-cross" x1="0" x2="0" y1="${T}" y2="${H - B}" visibility="hidden"/><circle class="ch-hl" r="7" visibility="hidden"/>`;
-  WYKRESY[id] = { pts: seria.map(p => ({ ...p, px: sx(p.x), py: sy(p.y) })), W, jedn };
-  return `<div class="chart" data-chart="${id}"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="wykres">${s}</svg><div class="ch-tip" hidden></div></div>`;
+  return [0.1, 0.2, 0.25, 0.5, 1, 2, 2.5, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000].find(s => r / s <= 5) || 20000;
 }
 
 function podpowiedz(e) {
@@ -551,24 +594,108 @@ function podpowiedz(e) {
   tip.style.left = Math.min(Math.max(lewo - tip.offsetWidth / 2, 0), r.width - tip.offsetWidth) + 'px';
 }
 
-function kartaBoju(nazwa, i) {
-  const dane = (S.boot.analityka || {})[nazwa] || [];
-  const pkt = odcinek(dane.filter(p => p[1] > 0), p => p[0]);
-  if (!pkt.length) return '';
+/* ---- wyliczenia trenera ---- */
+function analizaBoju(nazwa, pasy) {
+  const tyg = tygodnieCwiczenia(nazwa).filter(w => w.e1 > 0);
+  const pkt = tyg.map(w => ({ x: ms(w.t) + 3 * DZIEN_MS, y: w.e1, w }));
+  let rek = 0;
+  pkt.forEach(p => { p.pr = p.y > rek && rek > 0; rek = Math.max(rek, p.y); });
+  const tem = tempo(pkt, pasy);
   const cel = S.boot.cele && S.boot.cele[nazwa];
   const celE = cel ? num(cel.e1rm) : null;
+  const ostatni = pkt.length ? pkt[pkt.length - 1] : null;
+  const naj = rek;
+  let prognoza = null;
+  if (celE && naj < celE && tem && tem > 0.1) {
+    const tygDo = (celE - naj) / tem;
+    if (tygDo < 104) prognoza = { x: Date.now() + tygDo * 7 * DZIEN_MS, y: celE };
+  }
+  const ostRek = pkt.filter(p => p.y === naj).pop();
+  const tygBezRek = ostRek ? Math.floor((Date.now() - ostRek.x) / (7 * DZIEN_MS)) : 0;
+  return { tyg, pkt, tem, cel, celE, naj, ostatni, prognoza, tygBezRek };
+}
+
+function stojace(pasy) {
+  const cw = S.boot.cwiczenia || [];
+  const out = [];
+  cw.filter(c => c.rola === 'bój główny' || c.rola === 'pomocnicze').forEach(c => {
+    const a = analizaBoju(c.nazwa, pasy);
+    if (a.pkt.length < 4 || !a.ostatni) return;
+    const poRek = a.pkt.filter(p => p.x > (a.pkt.find(q => q.y === a.naj) || {}).x).length;
+    if (a.tygBezRek >= 3 && poRek >= 2 && (Date.now() - a.ostatni.x) < 21 * DZIEN_MS) out.push({ nazwa: c.nazwa, tyg: a.tygBezRek, naj: a.naj });
+  });
+  return out.sort((a, b) => b.tyg - a.tyg);
+}
+
+function tygodnieMasy() {
+  const g = {};
+  (S.boot.waga || []).forEach(w => {
+    if (w.zab || num(w.masa) === '') return;
+    const t = tydzienK(w.data);
+    (g[t] = g[t] || []).push(num(w.masa));
+  });
+  const dzisT = tydzienK(dzis());
+  return Object.keys(g).sort().map(t => ({ t, x: ms(t) + 3 * DZIEN_MS, sr: okr(g[t].reduce((a, b) => a + b, 0) / g[t].length, 2), n: g[t].length, pelny: t < dzisT }))
+    .map((w, i, a) => ({ ...w, zm: i ? okr(w.sr - a[i - 1].sr, 2) : null }));
+}
+
+function startMasy() {
+  const t = (S.boot.tygodnie || []);
+  let start = null;
+  t.forEach((w, i) => { if (/^masa/i.test(w.blok || '') && (!i || !/^masa/i.test(t[i - 1].blok || ''))) start = w.od; });
+  return start;
+}
+
+function seriePartii() {
+  const cw = {};
+  (S.boot.cwiczenia || []).forEach(c => { const p = PARTIE[String(c.partia || '').split(' /')[0].trim()]; if (p) cw[c.nazwa] = p; });
+  const g = {};
+  Object.entries(S.boot.analityka || {}).forEach(([nz, dni]) => {
+    const p = cw[nz]; if (!p) return;
+    dni.forEach(d => { const t = tydzienK(d[0]); g[t] = g[t] || {}; g[t][p] = (g[t][p] || 0) + (d[5] || 0); });
+  });
+  return g;
+}
+
+function wykonanieTyg() {
+  const g = {};
+  (S.boot.wykonanie || []).forEach(d => {
+    const t = tydzienK(d[0]);
+    const w = g[t] || (g[t] = { ok: 0, prz: 0, pom: 0, nazwy: [] });
+    w.ok += d[1]; w.prz += d[2]; w.pom += d[3]; w.nazwy.push(...d[4].map(n => `${n} (${dataKrotka(d[0])})`));
+  });
+  return g;
+}
+
+/* ---- widoki ---- */
+function kartaBoju(nazwa, id, pasy, od) {
+  const a = analizaBoju(nazwa, pasy);
+  const pkt = a.pkt.filter(p => p.w.t >= tydzienK(od === '0000' ? '2000-01-03' : od));
+  if (!pkt.length) return '';
   const bw = jednostkaDla(nazwa) === 'kg+BW';
-  const seria = pkt.map(p => ({
-    x: ms(p[0]), y: p[1],
-    txt: `<b>${dataKrotka(p[0])}.${p[0].slice(2, 4)}</b> e1RM ${fmt(p[1])} kg<br>najcięższa seria: ${bw ? '+' + fmt(okr(p[2] - wagaDnia(p[0]))) : fmt(p[2])}×${p[3]}`
-  }));
-  const naj = Math.max(...pkt.map(p => p[1]));
-  const zm = okr(pkt[pkt.length - 1][1] - pkt[0][1]);
+  const linia = pkt.map(p => ({ x: p.x, y: p.y, pr: p.pr, txt: `<b>tydzień od ${dataTxt(p.w.t)}</b>${p.pr ? ' · rekord' : ''}<br>e1RM ${fmt(p.y)} kg<br>najlepsza seria: ${bw ? '+' + fmt(okr(p.w.top[2] - wagaDnia(p.w.top[0]))) : fmt(p.w.top[2])}×${p.w.top[3]} (${dataKrotka(p.w.top[0])})` }));
+  const tyg = a.tyg.filter(w => w.t >= tydzienK(od === '0000' ? '2000-01-03' : od) && w.ton > 0);
+  const slupki = tyg.map(w => ({ x: ms(w.t) + 3 * DZIEN_MS, y: w.ton, txt: `<b>tydzień od ${dataTxt(w.t)}</b><br>objętość ${fmt(w.ton)} kg<br>${w.serie} serii roboczych, ${w.sesje} ${w.sesje === 1 ? 'sesja' : 'sesje'}` }));
+  const ostT = a.tyg[a.tyg.length - 1];
+  const sr6 = a.tyg.slice(-7, -1);
+  const srTon = sr6.length ? Math.round(sr6.reduce((x, w) => x + w.ton, 0) / sr6.length) : null;
+  const opisTempa = a.tem == null ? 'za mało tygodni na tempo' : `${znak(okr(a.tem, 2))} kg/tydz. (8 tyg. bez deloadu)`;
+  let opisCelu = '';
+  if (a.cel) {
+    if (a.naj >= a.celE) opisCelu = `cel ${fmt(a.cel.ciezar)}×${a.cel.powt} osiągnięty`;
+    else if (a.prognoza) opisCelu = `cel ${fmt(a.cel.ciezar)}×${a.cel.powt}: przy tym tempie ok. ${dataTxt(kluczDaty(new Date(a.prognoza.x)))}`;
+    else opisCelu = `cel ${fmt(a.cel.ciezar)}×${a.cel.powt}: brakuje ${fmt(okr(a.celE - a.naj))} kg e1RM, obecne tempo nie daje prognozy`;
+  }
+  const proj = a.prognoza && pkt.length ? [{ x: pkt[pkt.length - 1].x, y: pkt[pkt.length - 1].y }, a.prognoza] : null;
   return `<div class="card">
-    <div class="ex-head"><h3>${esc(nazwa)}</h3><span class="muted">${pkt.length} sesji</span></div>
-    <div class="ch-kpi"><span><b>${fmt(naj)}</b> kg najlepszy e1RM</span><span>${zm >= 0 ? '+' : ''}${fmt(zm)} kg w zakresie</span>${cel ? `<span>cel ${fmt(cel.ciezar)}×${cel.powt}${celE && celE > naj ? ` · brakuje ${fmt(okr(celE - naj))} kg` : ''}</span>` : ''}</div>
-    ${wykres('b' + i, { seria, cel: celE })}
-    ${bw ? '<div class="muted">e1RM liczony z masą ciała i obciążeniem.</div>' : ''}
+    <div class="ex-head"><h3>${esc(nazwa)}</h3><span class="muted">${a.tyg.length} tyg.</span></div>
+    <div class="ch-kpi"><span><b>${fmt(a.naj)}</b> kg najlepszy e1RM</span><span>${opisTempa}</span>${a.tygBezRek >= 3 ? `<span class="warn-t">bez rekordu od ${a.tygBezRek} tyg.</span>` : ''}</div>
+    ${opisCelu ? `<div class="muted" style="margin-top:4px">${opisCelu}</div>` : ''}
+    <div class="ch-tytul">Siła: najlepszy e1RM w tygodniu</div>
+    ${wykres(id + 's', { linia, pasy, poziome: a.celE && a.celE <= a.naj * 1.15 ? [{ y: a.celE, txt: 'cel ' + fmt(a.celE) }] : [], proj })}
+    <div class="ch-tytul">Objętość: kilogramy razy powtórzenia w tygodniu (bez rozgrzewki)</div>
+    ${wykres(id + 'v', { slupki, pasy, h: 180 })}
+    <div class="muted">ostatni tydzień: ${ostT ? `${fmt(ostT.ton)} kg, ${ostT.serie} serii` : '–'}${srTon != null ? ` · średnio z 6 poprzednich: ${fmt(srTon)} kg` : ''}${bw ? ' · obciążenie liczone z masą ciała' : ''}</div>
   </div>`;
 }
 
@@ -578,29 +705,107 @@ function wagaDnia(k) {
 }
 
 function vAnalityka() {
-  if (!S.boot || !S.boot.analityka) return `<h2>Analityka</h2><div class="card"><div class="muted">${S.boot ? 'Skrypt w arkuszu, z którego pobrano dane, to stara wersja: nie wysyła historii serii ani tygodni. Wklej nowy Code.gs i wdróż go jako nową wersję tego samego wdrożenia (Wdróż → Zarządzaj wdrożeniami → ołówek → Nowa wersja), a potem pobierz dane jeszcze raz.' : 'Brak pobranych danych.'}</div>
+  if (!S.boot || !S.boot.analityka || !S.boot.wykonanie) return `<h2>Analityka</h2><div class="card"><div class="muted">${S.boot ? 'Skrypt w arkuszu, z którego pobrano dane, to starsza wersja. Wklej nowy Code.gs i wdróż go jako nową wersję tego samego wdrożenia (Wdróż → Zarządzaj wdrożeniami → ołówek → Nowa wersja), a potem pobierz dane jeszcze raz.' : 'Brak pobranych danych.'}</div>
       ${S.lastError ? `<div class="warn-box">Ostatni błąd: ${esc(S.lastError)}</div>` : ''}
       <button class="btn main block" style="margin-top:10px" data-act="pull">Pobierz dane z arkusza</button></div>`;
+  const pasy = tygodnieDeloadu();
+  const od = odDaty();
   const cw = S.boot.cwiczenia || [];
-  const glowne = cw.filter(c => c.rola === 'bój główny' && (S.boot.analityka[c.nazwa] || []).length > 1).map(c => c.nazwa);
-  const inne = Object.keys(S.boot.analityka).filter(n => !glowne.includes(n) && S.boot.analityka[n].filter(p => p[1] > 0).length > 2).sort((a, b) => a.localeCompare(b, 'pl'));
+  const glowne = cw.filter(c => c.rola === 'bój główny' && tygodnieCwiczenia(c.nazwa).filter(w => w.e1 > 0).length > 1).map(c => c.nazwa);
+  const inne = Object.keys(S.boot.analityka).filter(n => !glowne.includes(n) && S.boot.analityka[n].filter(p => p[1] > 0 || p[4] > 0).length > 2).sort((a, b) => a.localeCompare(b, 'pl'));
   if (!S.inne || !inne.includes(S.inne)) S.inne = inne.includes('Wyciskanie nad głowę (OHP)') ? 'Wyciskanie nad głowę (OHP)' : inne[0];
-  // waga: surowe odczyty w tle, średnia 7 dni jako linia
-  const wg = odcinek((S.boot.waga || []).filter(w => num(w.masa) !== ''), w => w.data);
-  const sr = wg.filter(w => num(w.srednia) !== '').map(w => ({ x: ms(w.data), y: num(w.srednia), txt: `<b>${dataKrotka(w.data)}.${w.data.slice(2, 4)}</b> średnia 7 dni ${fmt(w.srednia)} kg<br>odczyt ${fmt(w.masa)} kg${w.zab ? ' (zaburzony)' : ''}` }));
-  const tlo = wg.map(w => ({ x: ms(w.data), y: num(w.masa), zab: w.zab }));
-  const zmW = sr.length > 1 ? okr(sr[sr.length - 1].y - sr[0].y, 2) : 0;
+
+  // masa
+  const tm = tygodnieMasy();
+  const pelne = tm.filter(w => w.pelny && w.zm != null);
+  const ost4 = pelne.slice(-4);
+  const tempoMasy = ost4.length ? okr(ost4.reduce((a, w) => a + w.zm, 0) / ost4.length, 2) : null;
+  const ost2 = pelne.slice(-2);
+  let sygnalMasy = '';
+  if (ost2.length === 2 && ost2.every(w => w.zm < PASMO_MASY[0])) sygnalMasy = 'Dwa tygodnie poniżej +0,3 kg: kalorie w górę o 100–150 (z. 12).';
+  else if (ost2.length === 2 && ost2.every(w => w.zm > PASMO_MASY[1])) sygnalMasy = 'Dwa tygodnie powyżej +0,5 kg: kalorie w dół o 100–150 (z. 12).';
+  const st = startMasy();
+  const tmZakres = tm.filter(w => w.t >= tydzienK(od === '0000' ? '2000-01-03' : od));
+  const znaczniki = (S.boot.dietaHist || []).map((d, i, a) => ({ x: ms(d.od), txt: `${fmt(d.kcal)} kcal`, kcal: d.kcal, prev: i ? a[i - 1].kcal : null })).filter(d => d.kcal !== d.prev);
+  const lutyK = '2027-02-01';
+  const ostM = tm.filter(w => w.pelny).pop();
+  const prognozaLuty = ostM && tempoMasy != null && ostM.t < lutyK ? okr(ostM.sr + tempoMasy * (ms(lutyK) - ostM.x) / (7 * DZIEN_MS), 1) : null;
+
+  // bilans od startu masy
+  let bilans = '';
+  if (st) {
+    const m0 = tm.find(w => w.t >= tydzienK(st)), m1 = tm.filter(w => w.pelny).pop();
+    const linie = glowne.map(n => {
+      const t = tygodnieCwiczenia(n).filter(w => w.e1 > 0);
+      const przed = t.filter(w => w.t < tydzienK(st)).slice(-4), po = t.filter(w => w.t >= tydzienK(st));
+      const baza = przed.length ? Math.max(...przed.map(w => w.e1)) : (po[0] && po[0].e1);
+      const teraz = po.length ? Math.max(...po.map(w => w.e1)) : null;
+      return baza && teraz ? `<div class="stat"><span>${esc(n)}</span><span>${znak(okr(teraz - baza))} kg e1RM</span></div>` : '';
+    }).join('');
+    if (m0 && m1) bilans = `<div class="ch-tytul">Od startu masy (${dataTxt(st)})</div><div class="stat"><span>Masa ciała (średnie tygodniowe)</span><span>${znak(okr(m1.sr - m0.sr, 1))} kg</span></div>${linie}`;
+  }
+
+  // sygnały trenera
+  const stoi = stojace(pasy);
+  const wt = wykonanieTyg();
+  const tygK = Object.keys(wt).sort();
+  const ost2T = tygK.slice(-2);
+  const pominiete = ost2T.flatMap(t => wt[t].nazwy);
+  const ostDeload = pasy.filter(p => p[1] < Date.now()).pop();
+  const tygOdDeloadu = ostDeload ? Math.floor((Date.now() - ostDeload[1]) / (7 * DZIEN_MS)) : null;
+
+  // objętość partii i wykonanie: ostatnie 6 tygodni
+  const sp = seriePartii();
+  const kol = [...new Set(Object.keys(sp).concat(tygK))].sort().slice(-6);
+  const tabela = `<div class="tab-wrap"><table class="tab"><thead><tr><th></th>${kol.map(t => `<th>${dataKrotka(t)}</th>`).join('')}</tr></thead><tbody>
+    ${KOLEJNOSC_PARTII.map(p => `<tr><td>${p}</td>${kol.map(t => `<td>${(sp[t] && sp[t][p]) || '–'}</td>`).join('')}</tr>`).join('')}
+    <tr class="sum"><td>wykonanie</td>${kol.map(t => { const w = wt[t]; const n = w ? w.ok + w.prz + w.pom : 0; return `<td>${n ? Math.round((w.ok + w.prz * 0.5) / n * 100) + '%' : '–'}</td>`; }).join('')}</tr>
+  </tbody></table></div>`;
+
+  const kafelBoju = n => {
+    const a = analizaBoju(n, pasy);
+    const krotka = n === 'Martwy ciąg trap bar' ? 'Trap bar' : n.replace('Wyciskanie leżąc', 'Wyciskanie leżąc');
+    const prog = a.cel ? (a.naj >= a.celE ? 'cel osiągnięty' : a.prognoza ? `cel ok. ${dataTxt(kluczDaty(new Date(a.prognoza.x)))}` : 'tempo za małe na cel') : '';
+    return `<div class="kafel"><div class="muted">${esc(krotka)}</div><b>${fmt(a.naj)}</b><div class="muted">${a.tem == null ? '–' : znak(okr(a.tem, 1)) + ' kg/tydz.'}${prog ? ' · ' + prog : ''}</div></div>`;
+  };
+  const statusMasy = tempoMasy == null ? '' : tempoMasy < PASMO_MASY[0] ? 'poniżej celu' : tempoMasy > PASMO_MASY[1] ? 'powyżej celu' : 'w celu';
+
   return `<h2>Analityka</h2>
     <div class="chips" style="margin-bottom:12px">${ZAKRESY.map(z => `<button class="chip${(S.zakres || 'all') === z[0] ? ' on' : ''}" data-act="zakres" data-z="${z[0]}">${z[1]}</button>`).join('')}</div>
-    ${glowne.map((n, i) => kartaBoju(n, i)).join('')}
+
     <div class="card">
-      <div class="ex-head"><h3>Masa ciała</h3><span class="muted">${wg.length} odczytów</span></div>
-      <div class="ch-kpi"><span><b>${sr.length ? fmt(sr[sr.length - 1].y) : '–'}</b> kg średnia 7 dni</span><span>${zmW >= 0 ? '+' : ''}${fmt(zmW)} kg w zakresie</span></div>
-      ${wykres('waga', { seria: sr, tlo })}
-      <div class="ch-leg"><span><i class="lg-line"></i>średnia 7 dni</span><span><i class="lg-dot"></i>odczyt</span><span><i class="lg-dot zab"></i>zaburzony</span></div>
+      <h3>Podsumowanie</h3>
+      <div class="kafle">
+        <div class="kafel"><div class="muted">Masa: tempo 4 tyg.</div><b>${tempoMasy == null ? '–' : znak(tempoMasy) + ' kg'}</b><div class="muted">${statusMasy} (cel +0,3 do +0,5)</div></div>
+        ${glowne.map(kafelBoju).join('')}
+      </div>
+      <div class="ch-tytul">Sygnały</div>
+      ${sygnalMasy ? `<div class="warn-box">${sygnalMasy}</div>` : ''}
+      ${tygOdDeloadu != null ? `<div class="stat"><span>Tygodnie od ostatniego deloadu</span><span>${tygOdDeloadu}</span></div>` : ''}
+      ${stoi.length ? stoi.map(x => `<div class="stat"><span>${esc(x.nazwa)}</span><span class="warn-t">bez rekordu od ${x.tyg} tyg.</span></div>`).join('') : '<div class="stat"><span>Ćwiczenia bez postępu</span><span>brak</span></div>'}
+      ${pominiete.length ? `<div class="stat"><span>Pominięte w ostatnich 2 tyg.</span><span class="r">${esc(pominiete.join(', '))}</span></div>` : ''}
     </div>
-    ${inne.length ? `<div class="card"><label>Pozostałe ćwiczenia</label><select id="aInne">${inne.map(n => `<option${n === S.inne ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></div>${kartaBoju(S.inne, 'x')}` : ''}
-    <div class="muted">e1RM = ciężar × (1 + powtórzenia/30) z najlepszej serii roboczej dnia (wzór Epleya, 1–12 powtórzeń). Dotknij wykresu, żeby zobaczyć szczegóły.</div>`;
+
+    ${glowne.map((n, i) => kartaBoju(n, 'b' + i, pasy, od)).join('')}
+
+    <div class="card">
+      <h3>Masa i dieta</h3>
+      <div class="ch-kpi"><span><b>${ostM ? fmt(ostM.sr) : '–'}</b> kg średnia ostatniego pełnego tygodnia</span>${prognozaLuty ? `<span>prognoza na 1.02: ok. ${fmt(prognozaLuty)} kg</span>` : ''}</div>
+      <div class="ch-tytul">Średnia tygodniowa masy (bez dni zaburzonych), pionowe kreski to zmiany kalorii</div>
+      ${wykres('mw', { linia: tmZakres.map(w => ({ x: w.x, y: w.sr, txt: `<b>tydzień od ${dataTxt(w.t)}</b><br>średnia ${fmt(w.sr)} kg (${w.n} odcz.)${w.zm != null ? `<br>zmiana ${znak(w.zm)} kg` : ''}${w.pelny ? '' : '<br>tydzień w toku'}` })), znaczniki })}
+      <div class="ch-tytul">Zmiana tydzień do tygodnia, zielony pas to cel +0,3 do +0,5 kg</div>
+      ${wykres('mz', { slupki: tmZakres.filter(w => w.zm != null && w.pelny).map(w => ({ x: w.x, y: w.zm, cls: w.zm >= PASMO_MASY[0] && w.zm <= PASMO_MASY[1] ? 'ch-bar' : 'ch-bar poza', txt: `<b>tydzień od ${dataTxt(w.t)}</b><br>zmiana ${znak(w.zm)} kg<br>${w.zm < PASMO_MASY[0] ? 'poniżej celu' : w.zm > PASMO_MASY[1] ? 'powyżej celu' : 'w celu'}` })), pasY: PASMO_MASY, h: 180 })}
+      ${bilans}
+    </div>
+
+    <div class="card">
+      <h3>Objętość i wykonanie</h3>
+      <div class="muted" style="margin:4px 0 8px">Serie robocze na partię w tygodniu (zapisane serie, bez rozgrzewki) i odsetek wykonanych ćwiczeń z planu. Kolumny to poniedziałki.</div>
+      ${tabela}
+    </div>
+
+    ${inne.length ? `<div class="card"><label>Pozostałe ćwiczenia</label><select id="aInne">${inne.map(n => `<option${n === S.inne ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></div>${kartaBoju(S.inne, 'x', pasy, od) || '<div class="card muted">To ćwiczenie nie ma zapisanych ciężarów.</div>'}` : ''}
+    <div class="muted">e1RM = ciężar × (1 + powtórzenia/30) z najlepszej serii roboczej (wzór Epleya, 1–12 powtórzeń). Szare pasy to tygodnie deloadu, większe kropki to rekordy, przerywana linia to prognoza przy obecnym tempie. Dotknij wykresu, żeby zobaczyć szczegóły.</div>`;
 }
 
 /* ---------- waga: podział na miesiące ---------- */
@@ -641,6 +846,11 @@ document.addEventListener('click', async e => {
       break;
     }
     case 'start-wolny': nowyTrening(null); break;
+    case 'wczytaj': {
+      const s = sesjeZPlanu().find(x => x.data + '|' + x.sesja === b.dataset.k);
+      if (s) { const uw = S.draft ? S.draft.uwagi : ''; nowyTrening(s); if (uw) { S.draft.uwagi = uw; zapiszDraft(); } }
+      break;
+    }
     case 'typ': {
       const c = S.draft.cwiczenia[ci];
       const x = c.serie[si];
@@ -733,6 +943,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
   S.cfg = (await db.get('cfg')) || S.cfg;
   S.boot = (await db.get('boot')) || null;
   S.draft = (await db.get('draft')) || null;
+  if (S.draft && !S.draft.cwiczenia.length && !S.draft.uwagi && S.draft.data < dzis()) { S.draft = null; await db.del('draft'); }
   S.lastSync = (await db.get('lastSync')) || null;
   await odswiezKolejke();
   if (!S.cfg.url) S.tab = 'ustawienia';

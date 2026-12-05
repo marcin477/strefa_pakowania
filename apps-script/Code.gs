@@ -244,24 +244,45 @@ function bootstrap_() {
       });
   }
 
-  // Analityka: dla każdego ćwiczenia z kg najlepszy e1RM i najcięższa seria (bez rozgrzewki) z każdego dnia
+  // Analityka: dla każdego ćwiczenia i dnia [data, najlepszy e1RM, najcięższe obciążenie, powt. przy nim, tonaż kg, serie robocze]
+  // Rozgrzewka (R) pominięta. Obciążenie i e1RM liczy arkusz (kolumny M i N w Serie).
   var analityka = {};
   if (ns > 1) {
     var as = se.getRange(2, 1, ns - 1, 14).getValues();
     as.forEach(function (r) {
       if (!(r[0] instanceof Date) || !r[4] || r[10] === 'R') return;
-      var e1 = Number(r[13]), obc = Number(r[12]);
-      if (!(r[12] !== '' && obc > 0)) return;
       var nz = r[4], dk = klucz_(r[0]);
       var dni = analityka[nz] || (analityka[nz] = {});
-      var ost = dni[dk] || (dni[dk] = [dk, 0, 0, 0]);
-      if (r[13] !== '' && e1 > ost[1]) ost[1] = e1;
-      if (obc > ost[2] || (obc === ost[2] && Number(r[8]) > ost[3])) { ost[2] = obc; ost[3] = Number(r[8]) || 0; }
+      var ost = dni[dk] || (dni[dk] = [dk, 0, 0, 0, 0, 0]);
+      var powt = Number(r[8]) || 0, obc = r[12] === '' ? 0 : Number(r[12]) || 0, e1 = r[13] === '' ? 0 : Number(r[13]) || 0;
+      if (r[10] === 'P' || r[10] === 'T') ost[5]++;
+      if (e1 > ost[1]) ost[1] = e1;
+      if (obc > ost[2] || (obc === ost[2] && powt > ost[3])) { ost[2] = obc; ost[3] = powt; }
+      ost[4] += Math.round(obc * powt);
     });
     Object.keys(analityka).forEach(function (nz) {
       var dni = analityka[nz];
       analityka[nz] = Object.keys(dni).sort().map(function (k) { return dni[k]; });
     });
+  }
+
+  // Wykonanie planu: dla każdego dnia [data, wykonane, przerwane, pominięte, nazwy pominiętych]
+  var wykonanie = [];
+  var cs = ss.getSheetByName(ARKUSZ.cws);
+  var nc = cs ? ostatniWiersz_(cs) : 0;
+  if (nc > 1) {
+    var wd = {};
+    cs.getRange(2, 1, nc - 1, 7).getValues().forEach(function (r) {
+      if (!(r[0] instanceof Date) || !r[4] || r[4] === '(sesja)') return;
+      var st = String(r[6] || '').toLowerCase();
+      if (st.indexOf('(plan)') >= 0) return;
+      var dk = klucz_(r[0]);
+      var w = wd[dk] || (wd[dk] = [dk, 0, 0, 0, []]);
+      if (st.indexOf('wykonane') === 0 || st.indexOf('zrobione') === 0) w[1]++;
+      else if (st.indexOf('przerwane') === 0) w[2]++;
+      else { w[3]++; w[4].push(r[4]); }
+    });
+    wykonanie = Object.keys(wd).sort().map(function (k) { return wd[k]; });
   }
 
   // Cele (zakładka Cele i rekordy, wiersze z bojami głównymi)
@@ -285,20 +306,28 @@ function bootstrap_() {
     });
   }
 
+  // Historia założeń diety (znaczniki zmian kcal na wykresie masy)
+  var dietaHist = [];
+  if (nd > 1) {
+    dt.getRange(2, 1, nd - 1, 5).getValues().forEach(function (r) {
+      if (r[0] instanceof Date && r[4] !== '') dietaHist.push({ od: klucz_(r[0]), kcal: r[4] });
+    });
+  }
+
   // Makrocykl: tygodnie z blokiem, fazą i numerem (do nagłówków w aplikacji)
   var mk = ss.getSheetByName(ARKUSZ.makro);
   var nm = ostatniWiersz_(mk);
   var tygodnie = [];
   if (nm > 1) {
-    var mr = mk.getRange(2, 1, nm - 1, 6).getValues().filter(function (r) { return r[0] instanceof Date; });
+    var mr = mk.getRange(2, 1, nm - 1, 10).getValues().filter(function (r) { return r[0] instanceof Date; });
     var razem = {};
     mr.forEach(function (r) { var nr = Number(r[4]) || 0; razem[r[2]] = Math.max(razem[r[2]] || 0, nr); });
     tygodnie = mr.map(function (r) {
-      return { od: klucz_(r[0]), do: r[1] instanceof Date ? klucz_(r[1]) : '', blok: r[2], faza: r[3], nr: r[4], razem: razem[r[2]] || '', opis: r[5] };
+      return { od: klucz_(r[0]), do: r[1] instanceof Date ? klucz_(r[1]) : '', blok: r[2], faza: r[3], nr: r[4], razem: razem[r[2]] || '', opis: r[5], srednia: r[6], zmiana: r[7], dietaTrzymana: r[8], kcal: r[9] };
     });
   }
 
-  return { ok: true, skrypt: '1.4', czas: new Date().toISOString(), cwiczenia: cwiczenia, plan: plan, ostatnie: ostatnie, waga: waga, dieta: dieta, tygodnie: tygodnie, analityka: analityka, cele: cele };
+  return { ok: true, skrypt: '1.5', czas: new Date().toISOString(), cwiczenia: cwiczenia, plan: plan, ostatnie: ostatnie, waga: waga, dieta: dieta, tygodnie: tygodnie, analityka: analityka, cele: cele, wykonanie: wykonanie, dietaHist: dietaHist };
 }
 
 /* ---------- pomocnicze ---------- */
