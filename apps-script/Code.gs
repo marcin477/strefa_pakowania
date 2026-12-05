@@ -298,7 +298,7 @@ function bootstrap_() {
     });
   }
 
-  return { ok: true, czas: new Date().toISOString(), cwiczenia: cwiczenia, plan: plan, ostatnie: ostatnie, waga: waga, dieta: dieta, tygodnie: tygodnie, analityka: analityka, cele: cele };
+  return { ok: true, skrypt: '1.4', czas: new Date().toISOString(), cwiczenia: cwiczenia, plan: plan, ostatnie: ostatnie, waga: waga, dieta: dieta, tygodnie: tygodnie, analityka: analityka, cele: cele };
 }
 
 /* ---------- pomocnicze ---------- */

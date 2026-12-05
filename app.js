@@ -1,7 +1,7 @@
 'use strict';
 /* Strefa Pakowania: zapis treningu offline, kolejka i synchronizacja z Google Sheets. */
 
-const WERSJA = '1.4.1';
+const WERSJA = '1.4.2';
 
 /* ---------- IndexedDB ---------- */
 const db = (() => {
@@ -463,6 +463,7 @@ function vUstawienia() {
       <div class="stat"><span>W kolejce</span><span>${S.queue.length}</span></div>
       <div class="stat"><span>Ostatnia synchronizacja</span><span>${S.lastSync ? new Date(S.lastSync).toLocaleString('pl-PL') : 'nigdy'}</span></div>
       <div class="stat"><span>Plan pobrany</span><span>${S.boot ? new Date(S.boot.czas).toLocaleString('pl-PL') : 'nie'}</span></div>
+      <div class="stat"><span>Wersja skryptu w arkuszu</span><span>${S.boot ? (S.boot.skrypt ? esc(S.boot.skrypt) : '<span style="color:var(--warn)">stara</span>') : '–'}</span></div>
       ${S.lastError ? `<div class="muted" style="color:var(--warn)">Ostatni błąd: ${esc(S.lastError)}</div>` : ''}
       <div class="row" style="margin-top:10px">
         <button class="btn grow" data-act="sync">Wyślij teraz</button>
@@ -577,7 +578,7 @@ function wagaDnia(k) {
 }
 
 function vAnalityka() {
-  if (!S.boot || !S.boot.analityka) return `<h2>Analityka</h2><div class="card"><div class="muted">${S.boot ? 'Telefon ma dane pobrane ze starego skryptu, bez historii serii. Pobierz plan jeszcze raz.' : 'Brak pobranych danych.'}</div>
+  if (!S.boot || !S.boot.analityka) return `<h2>Analityka</h2><div class="card"><div class="muted">${S.boot ? 'Skrypt w arkuszu, z którego pobrano dane, to stara wersja: nie wysyła historii serii ani tygodni. Wklej nowy Code.gs i wdróż go jako nową wersję tego samego wdrożenia (Wdróż → Zarządzaj wdrożeniami → ołówek → Nowa wersja), a potem pobierz dane jeszcze raz.' : 'Brak pobranych danych.'}</div>
       ${S.lastError ? `<div class="warn-box">Ostatni błąd: ${esc(S.lastError)}</div>` : ''}
       <button class="btn main block" style="margin-top:10px" data-act="pull">Pobierz dane z arkusza</button></div>`;
   const cw = S.boot.cwiczenia || [];
