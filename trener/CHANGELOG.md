@@ -1,0 +1,13 @@
+# Historia zmian skilla trenera
+
+Każda poprawka skilla dostaje nową wersję. Zgłoszenia, które do niej doprowadziły, mają w zakładce „Trener – zgłoszenia” status „wprowadzone” i numer wersji.
+
+## 1.1 (2026-12-05)
+- Etap redukcji po lutym 2027: sekcje „Przejście z masy na redukcję” i „Redukcja” w programowaniu, zasady 13 i 14 w arkuszu.
+- Dobór ćwiczeń: trener proponuje nowe ćwiczenia i zamiany z uzasadnieniem, zasada 15.
+- Tryb D i zakładka „Trener – zgłoszenia” do iteracyjnych poprawek.
+- Styl: skill miodkuj w `reference/miodkuj/`, kontrola raportu przez `eval.md`.
+- Plan: jedno ćwiczenie w jednym wierszu, seria szczytowa w Uwagach.
+
+## 1.0 (2026-12-05)
+- Pierwsza wersja: tryby przeglądu tygodnia, korekty i pytania doraźnego, lista kontrolna, raport.

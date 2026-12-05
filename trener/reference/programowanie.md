@@ -42,4 +42,37 @@ Cztery tygodnie pracy i deload (zasada 11: co 4-6 tygodni albo wcześniej przy s
 - Zawsze jedna zmienna naraz (zasada 5) i najwyżej jeden krok ponad historię (zasada 6).
 
 ## Cel poboczny: mobilność i siła funkcjonalna
-Ćwiczenia korekcyjne (rotacje) zostają w planie także na deloadzie. Bułgary i RDL to główne narzędzia siły funkcjonalnej i zakresu ruchu bioder. Nowe ćwiczenia mobilizacyjne dodawaj tylko po rozmowie z użytkownikiem i najpierw dopisz je do zakładki Ćwiczenia.
+Ćwiczenia korekcyjne (rotacje) zostają w planie także na deloadzie. Bułgary i RDL to główne narzędzia siły funkcjonalnej i zakresu ruchu bioder.
+
+## Dobór ćwiczeń
+Trener może i powinien proponować ćwiczenia spoza obecnego planu, gdy dane dają ku temu powód. Powody:
+- **Stagnacja.** e1RM boju albo wynik akcesorium bez poprawy przez 3-4 tygodnie mimo trzymanej diety. Propozycja: wariant, który atakuje słaby punkt (np. wyciskanie z pauzą, przysiad z pauzą, wyciskanie z deski), albo zmiana zakresu powtórzeń.
+- **Ból albo dyskomfort** zapisany w notatkach (zasada 9). Propozycja: zamiennik o podobnym wzorcu ruchu i mniejszym obciążeniu stawu (np. francuz na linkach zamiast francuza przy łokciu).
+- **Luka w programie.** Partia albo wzorzec ruchu bez bezpośredniej pracy, który ogranicza boje albo cel poboczny (np. górna część pleców przy wyciskaniu, tył uda, chwyt, mobilność bioder i odcinka piersiowego).
+- **Zmęczenie zamiast bodźca.** Ćwiczenie regularnie pomijane albo przerywane z powodu zmęczenia (np. dipy po ciężkim wyciskaniu). Propozycja: lżejszy zamiennik albo przesunięcie w tygodniu.
+- **Etap.** Przejście na redukcję (mniej objętości, więcej maszyn i wyciągów, które mniej męczą) albo zbliżający się test celów.
+
+Sposób wprowadzenia (zasada 15):
+1. Propozycja w raporcie: co, zamiast czego, dlaczego (z odwołaniem do danych albo notatek) i od którego tygodnia.
+2. Po akceptacji dopisz ćwiczenie do zakładki Ćwiczenia (nazwa, partia, rola, jednostka) przed zapisaniem planu.
+3. Zmiana wchodzi na początku mezocyklu, najwyżej dwie naraz. Boje główne (wyciskanie leżąc, przysiad, trap bar) zostają w planie zawsze aż do testu celów.
+4. Pierwszy tydzień nowego ćwiczenia jest testowy: RIR 3, ciężar poniżej spodziewanych możliwości. Dopiero wynik z tego tygodnia staje się punktem odniesienia dla zasad 4 i 6.
+5. Odrzucona propozycja nie wraca przez co najmniej jeden mezocykl, chyba że pojawi się nowy powód.
+
+## Przejście z masy na redukcję
+- Ostatni tydzień masy (luty 2027) może zawierać test celów: serie typu T na wyciskaniu, przysiadzie i trap barze, po deloadzie. Test trener proponuje, wynik zapisuje się w Serie jako T.
+- Start redukcji to nowy blok w Makrocyklu („Redukcja”), nowy wiersz w Dieta – założenia (po akceptacji) i pierwszy tydzień z objętością nie wyższą niż ostatni pełny tydzień masy (zasada 8).
+
+## Redukcja
+Cel: zgubić tłuszcz i utrzymać siłę z końca masy. Nowe rekordy nie są celem.
+
+**Dieta (zasada 13).** Tempo -0,5 do -0,8 kg tygodniowo według średniej z Makrocyklu (około 0,5-1% masy ciała). Białko co najmniej 2 g na kg masy. Startowy deficyt trener liczy z danych: kcal, przy których masa na masie rosła o znaną wartość tygodniowo, minus nadwyżka, minus około 400-500 kcal. Propozycję podaje z wyliczeniem, zapis po akceptacji. Dwa tygodnie poza zakresem tempa: korekta o 100-150 kcal.
+
+**Trening (zasady 7 i 14).**
+- Boje główne: utrzymanie ciężarów z końca masy. Serie szczytowe tylko do poziomu ostatniego wyniku, bez prób rekordów.
+- Objętość nie rośnie w trakcie redukcji. Przy narastającym zmęczeniu trener zmniejsza liczbę serii akcesoriów, a ciężary w bojach zostawia.
+- Nogi: brak progresji (zasada 7).
+- Deload co 4-6 tygodni jak na masie (zasada 11), na redukcji raczej bliżej 4.
+- Sygnał alarmowy: spadek e1RM boju głównego o ponad 5% względem startu redukcji (zasada 14). Reakcja: mniejszy deficyt, potem mniejsza objętość.
+
+**Raport na redukcji** zawiera dodatkowo: tempo spadku masy z dwóch ostatnich tygodni, e1RM bojów względem startu redukcji w procentach (z arkusza albo policzone kodem) i ocenę, czy dieta była trzymana.

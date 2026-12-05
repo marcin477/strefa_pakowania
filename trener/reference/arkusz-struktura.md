@@ -18,7 +18,7 @@ Statusy: wykonane, zrobione (akcesoria bez zapisu serii), przerwane, pominięte,
 A Data · B Masa · C Uwagi · D Zaburzony (TAK, gdy dzień nietypowy: alkohol, sauna, choroba, święta) · E Średnia 7 dni (formuła, bez dni zaburzonych)
 
 ## Makrocykl (jeden tydzień w wierszu, tydzień od wtorku)
-A Tydzień od · B Do · C Blok · D Faza (akumulacja, intensyfikacja, deload, powrót) · E Nr tygodnia w bloku · F Opis (np. „Mezocykl listopad T4”, z niego bierze się kolumna Tydzień w Serie) · G Średnia masa (formuła) · H Zmiana kg (formuła) · I Dieta trzymana (tak/częściowo/nie, wpisuje aplikacja) · J kcal (formuła z Dieta – założenia) · K Uwagi
+A Tydzień od · B Do · C Blok (np. „Mezocykl listopad”, „Redukcja”) · D Faza (akumulacja, intensyfikacja, deload, powrót) · E Nr tygodnia w bloku · F Opis (np. „Mezocykl listopad T4”, z niego bierze się kolumna Tydzień w Serie) · G Średnia masa (formuła) · H Zmiana kg (formuła) · I Dieta trzymana (tak/częściowo/nie, wpisuje aplikacja) · J kcal (formuła z Dieta – założenia) · K Uwagi
 
 Nowy tydzień: dopisz wiersz z A-F i K jako wartościami, a w G, H, J skopiuj formuły z wiersza wyżej i zmień w nich numery wierszy.
 
@@ -50,3 +50,10 @@ A Nr · B Zasada · C Obszar · D Parametry · E Status · F Źródło
 
 ## Korekty
 A Data · B Ćwiczenie · C Co zaplanował trener · D Uwaga użytkownika · E Wniosek · F Zasada
+
+Korekty dotyczą konkretnego planu.
+
+## Trener – zgłoszenia
+A Data · B Co trener zrobił źle · C Przykład (cytat albo sytuacja) · D Gdzie poprawić (zasada / skill / arkusz) · E Proponowana poprawka · F Status (otwarte / wprowadzone / odrzucone) · G Wersja skilla
+
+Zgłoszenia dotyczą sposobu pracy trenera. Ze statusu „otwarte” korzysta trener przy każdym uruchomieniu. Status „wprowadzone” ustawia się po wydaniu nowej wersji skilla z tą poprawką.
