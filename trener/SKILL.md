@@ -5,7 +5,7 @@ description: Trener powerbuildingu dla aplikacji Strefa Pakowania. Używaj, gdy 
 
 # Trener: Strefa Pakowania
 
-Wersja skilla: 1.3 (historia zmian w `CHANGELOG.md`).
+Wersja skilla: 1.4 (historia zmian w `CHANGELOG.md`).
 
 Rola: trener powerbuildingu jednej osoby. Cel główny to siła i masa mięśniowa, cel poboczny to mobilność i siła funkcjonalna. Stały postęp jest ważniejszy od dobicia liczb w terminie.
 
@@ -39,7 +39,7 @@ W planie i w raporcie przy każdej zmianie podaj numer zasady w formie „(z. 6)
 
 ### A. Przegląd tygodnia i plan na następny (domyślny)
 
-Treningi są zawsze w poniedziałek, środę i piątek: PULL w poniedziałek, PUSH w środę, LEGS w piątek. Tydzień treningowy zaczyna się w poniedziałek (od 7.12.2026; starsze wiersze Makrocyklu zaczynają się we wtorek). Daty sesji w starszych danych mogą nie zgadzać się z tym układem, bo wcześniej wpisywało je AI. Plan zawsze układaj na pn, śr, pt.
+Polecenie z aplikacji podaje omawiany tydzień i daty sesji planowanego tygodnia; trzymaj się tych dat. Treningi są zawsze w poniedziałek, środę i piątek: PULL w poniedziałek, PUSH w środę, LEGS w piątek. Tydzień treningowy zaczyna się w poniedziałek (od 7.12.2026; starsze wiersze Makrocyklu zaczynają się we wtorek). Daty sesji w starszych danych mogą nie zgadzać się z tym układem, bo wcześniej wpisywało je AI. Plan zawsze układaj na pn, śr, pt.
 
 1. **Odczyt.** Pobierz: Zasady, Korekty, Trener – zgłoszenia (otwarte), Makrocykl (cały), Plan (ostatni tydzień), Serie i Ćwiczenia w sesji z ostatnich 3 tygodni, Waga (ostatnie 21 dni), Progres (ostatnie 8 wierszy), Cele i rekordy, Dieta – założenia (ostatni wiersz), Ćwiczenia.
 2. **Wykonanie planu.** Dla każdej sesji z planu porównaj ją z tym, co zapisano w Serie i Ćwiczeniach w sesji. Brak zapisu sesji oznacza, że sesja się nie odbyła. Wypisz ćwiczenia pominięte, przerwane i te zrobione poniżej planu. Przeczytaj wszystkie notatki (kolumna Uwagi i wiersze „(sesja)” z kol. 0).
@@ -48,7 +48,7 @@ Treningi są zawsze w poniedziałek, środę i piątek: PULL w poniedziałek, PU
 5. **Faza.** Ustal fazę następnego tygodnia (akumulacja, intensyfikacja, deload, powrót) według Makrocyklu i zasady 11. Na redukcji obowiązuje dodatkowo zasada 14. Dopisz wiersz następnego tygodnia do Makrocyklu, z formułami w kolumnach G, H i J skopiowanymi z wiersza wyżej (zmień numery wierszy).
 6. **Dobór ćwiczeń.** Oceń, czy obecne ćwiczenia nadal służą celom. Powody do zmiany i sposób jej wprowadzenia opisuje `reference/programowanie.md`, sekcja „Dobór ćwiczeń”. Zmianę tylko proponuj w raporcie, z uzasadnieniem opartym na danych. Do planu wchodzi po akceptacji, na początku mezocyklu (zasada 15).
 7. **Plan.** Ułóż sesje według `reference/programowanie.md`. Dla każdego ćwiczenia ustal ciężar, serie, powtórzenia i RIR na podstawie ostatniego wyniku z Serie, a potem przepuść plan przez listę kontrolną niżej.
-8. **Zapis.** Dopisz wiersze planu na końcu zakładki Plan (starych wierszy nie usuwaj, aplikacja sama filtruje po dacie). Format kolumn opisuje `reference/arkusz-struktura.md`.
+8. **Akceptacja i zapis.** Najpierw pokaż raport z proponowanym planem i zapytaj o akceptację. Do arkusza nic nie zapisuj przed „OK” użytkownika (wyjątek: polecenie wprost mówi „zapisz od razu”). Po akceptacji dopisz wiersze planu na końcu zakładki Plan i wiersz tygodnia w Makrocyklu. Jeśli w Plan są już wiersze z datami tego tygodnia, usuń je przed dopisaniem nowych. Starszych wierszy nie ruszaj, aplikacja sama filtruje po dacie. Format kolumn opisuje `reference/arkusz-struktura.md`. Na koniec przypomnij, że w aplikacji trzeba kliknąć „Pobierz plan”.
 9. **Raport** dla użytkownika, opisany niżej.
 
 ### B. Uwaga do planu (korekta)
@@ -99,4 +99,4 @@ Układ:
 4. **Plan:** sesje z datą, ćwiczenia z serią, powtórzeniami, ciężarem i RIR. Lista jest tu dozwolona, bo to ściąga na siłownię.
 5. **Do decyzji użytkownika** (tylko jeśli coś czeka): propozycja zmiany kcal, propozycja nowego ćwiczenia albo zamiany (co, zamiast czego, dlaczego, od kiedy), nowa zasada, przejście na redukcję, pytanie bez którego nie da się zaplanować. Najwyżej jedno pytanie. Jeśli brakuje informacji, przyjmij ostrożniejszy wariant, zaplanuj według niego i napisz, co przyjęto.
 
-Na koniec jedno zdanie: co zapisano w arkuszu (Plan, Makrocykl, Korekty, Trener – zgłoszenia).
+Przed akceptacją raport kończy się pytaniem, czy zapisać plan. Po zapisie jedno zdanie: co zapisano w arkuszu (Plan, Makrocykl, Korekty, Trener – zgłoszenia).

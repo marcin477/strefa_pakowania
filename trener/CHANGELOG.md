@@ -2,6 +2,9 @@
 
 Każda poprawka skilla dostaje nową wersję. Zgłoszenia, które do niej doprowadziły, mają w zakładce „Trener – zgłoszenia” status „wprowadzone” i numer wersji.
 
+## 1.4 (2026-12-05)
+- Przegląd uruchamiany z aplikacji (przycisk otwiera claude.ai z poleceniem i datami). Plan zapisywany dopiero po akceptacji użytkownika.
+
 ## 1.3 (2026-12-05)
 - Zakresy RIR i powtórzeń zapisywane jako tekst; kontrola po zapisie planu. Zgłoszenie z 2026-12-05 („RIR 2026-03-03…” w aplikacji).
 

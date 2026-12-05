@@ -1,7 +1,7 @@
 'use strict';
 /* Strefa Pakowania: zapis treningu offline, kolejka i synchronizacja z Google Sheets. */
 
-const WERSJA = '1.3.0';
+const WERSJA = '1.3.1';
 
 /* ---------- IndexedDB ---------- */
 const db = (() => {
@@ -51,8 +51,7 @@ const S = {
   queue: [],
   syncing: false,
   lastSync: null,
-  lastError: '',
-  przeglad: null     // ostatni przegląd tygodnia z trenerem
+  lastError: ''
 };
 
 const $ = sel => document.querySelector(sel);
@@ -104,103 +103,43 @@ async function pobierzPlan(cichy) {
   }
 }
 
-/* ---------- przegląd tygodnia z trenerem ---------- */
-async function postAkcja(action, extra) {
-  const r = await fetch(S.cfg.url, {
-    method: 'POST', redirect: 'follow',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify(Object.assign({ token: S.cfg.token, action }, extra || {}))
-  });
-  const j = await r.json();
-  if (!j.ok) throw new Error(j.blad || 'błąd serwera');
-  return j;
+/* ---------- przegląd tygodnia z trenerem (claude.ai) ---------- */
+const kluczDaty = d => { const x = new Date(d); x.setMinutes(x.getMinutes() - x.getTimezoneOffset()); return x.toISOString().slice(0, 10); };
+function dodajDni(k, n) { const d = new Date(k + 'T12:00:00'); d.setDate(d.getDate() + n); return kluczDaty(d); }
+
+// Planowany tydzień: dziś, jeśli dziś poniedziałek, inaczej najbliższy poniedziałek.
+function tydzienDocelowy() {
+  const dzisK = dzis();
+  const dz = new Date(dzisK + 'T12:00:00').getDay();
+  return dodajDni(dzisK, (8 - dz) % 7);
 }
 
-async function pobierzPrzeglad() {
-  if (!S.cfg.url || !navigator.onLine) return;
-  try {
-    const r = await fetch(`${S.cfg.url}?action=przeglad&token=${encodeURIComponent(S.cfg.token)}`, { redirect: 'follow' });
-    const j = await r.json();
-    if (!j.ok) throw new Error(j.blad || 'błąd serwera');
-    S.przeglad = j;
-    await db.set('przeglad', j);
-  } catch (e) {
-    S.przeglad = Object.assign({}, S.przeglad, { bladPobrania: String(e.message || e) });
-  }
-  if (S.tab === 'tydzien') render();
-  clearTimeout(pobierzPrzeglad._t);
-  if (S.przeglad && S.przeglad.status === 'w toku' && S.tab === 'tydzien') pobierzPrzeglad._t = setTimeout(pobierzPrzeglad, 20000);
+function poleceniePrzegladu(uwagi) {
+  const pon = tydzienDocelowy();
+  const omawiany = dodajDni(pon, -7);
+  const dni = [0, 2, 4].map(i => { const k = dodajDni(pon, i); return `${dzienTyg(k)} ${dataKrotka(k)}`; }).join(', ');
+  let t = `Trener Strefa Pakowania (skill trener-strefa-pakowania): omów tydzień ${dataKrotka(omawiany)}–${dataKrotka(dodajDni(omawiany, 6))} i zaproponuj plan na tydzień od ${dataKrotka(pon)}.${pon.slice(0, 4)} (treningi: ${dni}). Plan zapisz w arkuszu dopiero po mojej akceptacji.`;
+  if (uwagi) t += `\n\nMoje uwagi do minionego tygodnia: ${uwagi}`;
+  return t;
 }
 
-async function zlecPrzeglad(uwagi, poprawka) {
-  if (!navigator.onLine) { toast('Przegląd wymaga internetu'); return; }
-  try {
-    toast('Wysyłam do trenera…');
-    await synchronizuj(true); // najpierw dane z ostatnich treningów
-    await postAkcja('przeglad', { uwagi, poprawka });
-    await pobierzPrzeglad();
-  } catch (e) { toast('Nie udało się: ' + (e.message || e)); }
-}
+const linkPrzegladu = uwagi => 'https://claude.ai/new?q=' + encodeURIComponent(poleceniePrzegladu(uwagi));
 
-async function zatwierdzPrzeglad() {
-  try {
-    const j = await postAkcja('zatwierdz', { id: S.przeglad.id });
-    toast(`Plan zapisany (${j.wierszyPlanu || 0} pozycji)`);
-    await pobierzPrzeglad();
-    await pobierzPlan(true);
-  } catch (e) { toast('Nie udało się: ' + (e.message || e)); }
-}
-
-function md(t) {
-  const linie = esc(t || '').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').split('\n');
-  let out = '', lista = false;
-  linie.forEach(l => {
-    const li = l.match(/^\s*(?:[-*]|\d+\.)\s+(.*)/);
-    if (li) { if (!lista) { out += '<ul>'; lista = true; } out += `<li>${li[1]}</li>`; return; }
-    if (lista) { out += '</ul>'; lista = false; }
-    const h = l.match(/^#{1,4}\s+(.*)/);
-    if (h) out += `<h3 style="margin-top:12px">${h[1]}</h3>`;
-    else if (l.trim()) out += `<p>${l}</p>`;
-  });
-  if (lista) out += '</ul>';
-  return out;
-}
-
-function planPrzegladuHTML(plan) {
-  const grupy = new Map();
-  (plan || []).forEach(p => { const k = p.data + '|' + p.sesja; if (!grupy.has(k)) grupy.set(k, []); grupy.get(k).push(p); });
-  return [...grupy.entries()].sort().map(([k, cw]) => {
-    const [data, sesja] = k.split('|');
-    return `<div style="margin-top:10px"><b>${esc(sesja)} · ${dzienTyg(data)} ${dataKrotka(data)}</b>
-      ${cw.sort((a, b) => a.kol - b.kol).map(c => `<div class="stat" style="display:block"><b>${esc(c.cwiczenie)}</b>: ${esc(c.serie)}x${esc(c.powtorzenia)}${c.ciezar ? ', ' + esc(c.ciezar) + ' ' + esc(c.jednostka === 'kg+BW' ? 'kg (dołożone)' : c.jednostka) : ''}${c.rir ? ', RIR ' + esc(c.rir) : ''}${c.uwagi ? `<div class="muted">${esc(c.uwagi)}</div>` : ''}</div>`).join('')}
-    </div>`;
-  }).join('');
+// Zwykły link (nie window.open), żeby telefon go nie blokował; polecenie trafia też do schowka.
+function kopiujPolecenie() {
+  const tekst = poleceniePrzegladu(($('#pUwagi').value || '').trim());
+  if (navigator.clipboard) navigator.clipboard.writeText(tekst).catch(() => {});
 }
 
 function vPrzeglad() {
-  const p = S.przeglad;
-  const formularz = `<label>Co warto wiedzieć o minionym tygodniu? (opcjonalnie)</label>
+  const pon = tydzienDocelowy();
+  return `<div class="card"><h3>Przegląd tygodnia z trenerem</h3>
+      <div class="muted" style="margin-top:4px">Otwiera rozmowę z trenerem w claude.ai: omówienie tygodnia i plan od ${dzienTyg(pon)} ${dataKrotka(pon)}. Plan trafi do arkusza po Twoim „OK”, potem wystarczy „Pobierz plan” w Ustawieniach.</div>
+      <label>Co warto wiedzieć o minionym tygodniu? (opcjonalnie)</label>
       <textarea id="pUwagi" placeholder="np. bieganie w środę, słaby sen, łokieć"></textarea>
-      <button class="btn main block" style="margin-top:10px" data-act="przeglad">Omów tydzień i zaplanuj następny</button>`;
-  let tresc;
-  if (!S.cfg.url) tresc = '<div class="muted">Najpierw uzupełnij Ustawienia.</div>';
-  else if (!p || p.status === 'brak') tresc = formularz;
-  else if (p.status === 'w toku') tresc = `<p>Trener analizuje tydzień. Zwykle trwa to kilka minut. Aplikację można zamknąć, wynik poczeka.</p>
-      <button class="btn block" data-act="przeglad-odswiez">Sprawdź teraz</button>`;
-  else if (p.status === 'błąd') tresc = `<div class="warn-box">Przegląd się nie udał: ${esc(p.blad)}</div>${formularz}`;
-  else {
-    const w = p.wynik || {};
-    const gotowy = p.status === 'gotowy';
-    tresc = `${gotowy ? '' : '<div class="muted">Plan z tego przeglądu jest zapisany.</div>'}
-      <details ${gotowy ? 'open' : ''}><summary class="muted">Omówienie tygodnia (${dataKrotka((p.utworzono || '').slice(0, 10))})</summary><div class="raport">${md(w.raport)}</div></details>
-      ${(w.ostrzezenia || []).length ? `<div class="warn-box">Do sprawdzenia: ${w.ostrzezenia.map(esc).join('; ')}</div>` : ''}
-      ${gotowy ? `<h3 style="margin-top:14px">Proponowany plan${w.tydzien ? ' · ' + esc(w.tydzien.opis) : ''}</h3>${planPrzegladuHTML(w.plan)}
-        <button class="btn main block" style="margin-top:14px" data-act="zatwierdz">Zatwierdź plan</button>
-        <label>Co poprawić w propozycji?</label>
-        <textarea id="pPoprawka" placeholder="np. przysiad za ciężko, bez dipów, nogi w środę"></textarea>
-        <button class="btn block" style="margin-top:8px" data-act="popraw">Popraw propozycję</button>` : `<div style="margin-top:12px">${formularz}</div>`}`;
-  }
-  return `<div class="card"><h3>Przegląd tygodnia z trenerem</h3>${p && p.bladPobrania ? `<div class="muted">Brak połączenia z arkuszem.</div>` : ''}<div style="margin-top:8px">${tresc}</div></div>`;
+      <a class="btn main block" id="pLink" style="margin-top:10px;display:block;text-align:center;text-decoration:none" href="${linkPrzegladu('')}" target="_blank" rel="noopener" data-act="przeglad">Omów tydzień z trenerem</a>
+      <div class="muted" style="margin-top:6px">Polecenie trafia też do schowka. Jeśli pole w claude.ai będzie puste, wklej je.</div>
+    </div>`;
 }
 
 async function synchronizuj(cichy) {
@@ -524,7 +463,7 @@ function render() {
 /* ---------- zdarzenia ---------- */
 document.addEventListener('click', async e => {
   const tab = e.target.closest('.tabs button');
-  if (tab) { S.tab = tab.dataset.tab; render(); window.scrollTo(0, 0); if (S.tab === 'tydzien') pobierzPrzeglad(); return; }
+  if (tab) { S.tab = tab.dataset.tab; render(); window.scrollTo(0, 0); return; }
   if (e.target.closest('#syncBadge')) { synchronizuj(false); return; }
   const b = e.target.closest('[data-act]');
   if (!b) return;
@@ -574,17 +513,7 @@ document.addEventListener('click', async e => {
       toast('Waga zapisana'); render();
       break;
     }
-    case 'przeglad': zlecPrzeglad(($('#pUwagi').value || '').trim(), ''); break;
-    case 'przeglad-odswiez': pobierzPrzeglad(); break;
-    case 'zatwierdz':
-      if (confirm('Zapisać ten plan w arkuszu? Zastąpi wcześniejszy plan na ten tydzień.')) zatwierdzPrzeglad();
-      break;
-    case 'popraw': {
-      const t = ($('#pPoprawka').value || '').trim();
-      if (!t) { toast('Napisz, co poprawić'); return; }
-      zlecPrzeglad('', t);
-      break;
-    }
+    case 'przeglad': kopiujPolecenie(); return;
     case 'dieta':
       await doKolejki('dieta', { data: dzis(), ocena: b.dataset.o, uwagi: ($('#dUwagi').value || '').trim() });
       document.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === b));
@@ -617,6 +546,7 @@ document.addEventListener('click', async e => {
 
 document.addEventListener('input', e => {
   const t = e.target;
+  if (t.id === 'pUwagi') { const a = $('#pLink'); if (a) a.href = linkPrzegladu(t.value.trim()); return; }
   if (!S.draft) return;
   if (t.dataset.d) { S.draft[t.dataset.d] = t.value; zapiszDraft(); return; }
   const ciEl = t.closest('[data-ci]');
@@ -638,7 +568,6 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
   S.boot = (await db.get('boot')) || null;
   S.draft = (await db.get('draft')) || null;
   S.lastSync = (await db.get('lastSync')) || null;
-  S.przeglad = (await db.get('przeglad')) || null;
   await odswiezKolejke();
   if (!S.cfg.url) S.tab = 'ustawienia';
   render();
