@@ -1,7 +1,7 @@
 'use strict';
 /* Strefa Pakowania: zapis treningu offline, kolejka i synchronizacja z Google Sheets. */
 
-const WERSJA = '1.1.1';
+const WERSJA = '1.1.2';
 
 /* ---------- IndexedDB ---------- */
 const db = (() => {
@@ -157,7 +157,7 @@ function opisPlanu(p) {
   const cz = [];
   if (p.serie || p.powt) cz.push(`${p.serie || '?'}x${p.powt || '?'}`);
   if (p.ciezar !== '' && p.ciezar != null) cz.push(`${fmt(p.ciezar)} ${p.jednostka === 'kg+BW' ? 'kg (dołożone)' : (p.jednostka || 'kg')}`);
-  if (p.rir !== '' && p.rir != null) cz.push(`RIR ${p.rir}`);
+  if (p.rir !== '' && p.rir != null && !/^\d{4}-\d\d-\d\dT/.test(String(p.rir))) cz.push(`RIR ${p.rir}`);
   let s = cz.join(', ');
   if (p.uwagi) s += ` · ${p.uwagi}`;
   return s;

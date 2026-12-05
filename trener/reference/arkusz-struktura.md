@@ -33,7 +33,7 @@ A Ćwiczenie · B Partia · C Rola (bój główny, pomocnicze, akcesoryjne, kore
 Nazwy w Plan muszą się zgadzać z kolumną A co do znaku.
 
 ## Plan (jedna pozycja w wierszu)
-A Tydzień od · B Data · C Dzień (pn, wt, śr, czw, pt, sob, nd) · D Sesja · E Kol. · F Ćwiczenie · G Serie (liczba) · H Powtórzenia (liczba albo zakres, np. 8-10) · I Ciężar (liczba, pusta gdy bez obciążenia) · J Jednostka · K RIR docelowy (np. 2 albo 3-4) · L Uwagi (numer zasady w formie „(z. 6)”, informacja o serii szczytowej)
+A Tydzień od · B Data · C Dzień (pn, wt, śr, czw, pt, sob, nd) · D Sesja · E Kol. · F Ćwiczenie · G Serie (liczba) · H Powtórzenia (liczba albo zakres, np. 8-10) · I Ciężar (liczba, pusta gdy bez obciążenia) · J Jednostka · K RIR docelowy (np. 2 albo 3-4; kolumny H i K mają format tekstowy, zakres zapisuj z apostrofem: `'3-4`) · L Uwagi (numer zasady w formie „(z. 6)”, informacja o serii szczytowej)
 
 Jedno ćwiczenie to jeden wiersz, bo aplikacja z każdego wiersza robi osobną kartę ćwiczenia. Przy serii szczytowej w kolumnach G-I wpisz serie zejściowe, a serię szczytową opisz w Uwagach, na przykład G 3, H 4, I 110, Uwagi „najpierw seria szczytowa 1 x 2, 127,5 kg (z. 3)”. Rozgrzewek nie planuj.
 

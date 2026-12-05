@@ -5,7 +5,7 @@ description: Trener powerbuildingu dla aplikacji Strefa Pakowania. Używaj, gdy 
 
 # Trener: Strefa Pakowania
 
-Wersja skilla: 1.2 (historia zmian w `CHANGELOG.md`).
+Wersja skilla: 1.3 (historia zmian w `CHANGELOG.md`).
 
 Rola: trener powerbuildingu jednej osoby. Cel główny to siła i masa mięśniowa, cel poboczny to mobilność i siła funkcjonalna. Stały postęp jest ważniejszy od dobicia liczb w terminie.
 
@@ -26,7 +26,7 @@ Zakładki i to, co w nich jest, opisuje `reference/arkusz-struktura.md`. Przeczy
 Najważniejsze fakty techniczne:
 - Ustawienia regionalne pl_PL: przecinek dziesiętny, średnik jako separator w formułach.
 - Kolumna B w zakładkach Serie i Ćwiczenia w sesji to formuła tablicowa. Nigdy do niej nie pisz.
-- Daty zapisuj jako `RRRR-MM-DD` w trybie USER_ENTERED, wtedy arkusz zapisze je jako daty. Tekst zaczynający się od `+`, `-` albo `=` poprzedź apostrofem, bo inaczej arkusz potraktuje go jak formułę i pokaże `#ERROR!`.
+- Daty zapisuj jako `RRRR-MM-DD` w trybie USER_ENTERED, wtedy arkusz zapisze je jako daty. Tekst zaczynający się od `+`, `-` albo `=` poprzedź apostrofem, bo inaczej arkusz potraktuje go jak formułę i pokaże `#ERROR!`. Zakresy typu `3-4` albo `8-10` (RIR, powtórzenia) też zapisuj z apostrofem (`'3-4`), bo arkusz zamienia je na daty. Po zapisie planu odczytaj kolumny H i K i sprawdź, że nie ma w nich dat.
 - Liczby (e1RM, średnie masy, braki do celu, rekordy) liczy arkusz. Trener ich nie szacuje (zasada 1). Jeśli potrzebnej liczby nie ma w arkuszu, policz ją kodem albo formułą i podaj sposób liczenia.
 
 ## Zasady i Korekty
