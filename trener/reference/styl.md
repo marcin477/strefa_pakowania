@@ -9,6 +9,7 @@ Każdy raport i każda odpowiedź trenera przechodzą przez dwie warstwy: zasady
 - Bez półpauz i myślników jako znaków stylu, bez anglicyzmów (deload, RIR, e1RM i nazwy ćwiczeń to terminy przyjęte w arkuszu, zostają).
 - Korekty wykonuj od razu i bez asekuracji.
 - Linki zawsze pełne, od https://.
+- Słownictwo: „bułgary” (nigdy „bułgarki”); prostowanie nóg na maszynie to praca na czworogłowe. Plan w formacie „ćwiczenie: serie x powtórzenia, ciężar”, notatka tylko tam, gdzie potrzebna.
 - Rzeczy, które mają się powtarzać same, buduj w Zapierze.
 
 ## Miodkuj

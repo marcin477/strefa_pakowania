@@ -232,14 +232,44 @@ function bootstrap_() {
     }
   }
 
-  // Waga: ostatnie 14 wpisów
+  // Waga: cała historia (podział na miesiące i wykres w aplikacji)
   var wg = ss.getSheetByName(ARKUSZ.waga);
   var nw = ostatniWiersz_(wg);
   var waga = [];
   if (nw > 1) {
-    var od = Math.max(2, nw - 13);
-    waga = wg.getRange(od, 1, nw - od + 1, 5).getValues().map(function (r) {
-      return { data: klucz_(r[0]), masa: r[1], uwagi: r[2], srednia: r[4] };
+    waga = wg.getRange(2, 1, nw - 1, 5).getValues()
+      .filter(function (r) { return r[0] instanceof Date && r[1] !== ''; })
+      .map(function (r) {
+        return { data: klucz_(r[0]), masa: r[1], uwagi: r[2], zab: r[3] === 'TAK', srednia: r[4] };
+      });
+  }
+
+  // Analityka: dla każdego ćwiczenia z kg najlepszy e1RM i najcięższa seria (bez rozgrzewki) z każdego dnia
+  var analityka = {};
+  if (ns > 1) {
+    var as = se.getRange(2, 1, ns - 1, 14).getValues();
+    as.forEach(function (r) {
+      if (!(r[0] instanceof Date) || !r[4] || r[10] === 'R') return;
+      var e1 = Number(r[13]), obc = Number(r[12]);
+      if (!(r[12] !== '' && obc > 0)) return;
+      var nz = r[4], dk = klucz_(r[0]);
+      var dni = analityka[nz] || (analityka[nz] = {});
+      var ost = dni[dk] || (dni[dk] = [dk, 0, 0, 0]);
+      if (r[13] !== '' && e1 > ost[1]) ost[1] = e1;
+      if (obc > ost[2] || (obc === ost[2] && Number(r[8]) > ost[3])) { ost[2] = obc; ost[3] = Number(r[8]) || 0; }
+    });
+    Object.keys(analityka).forEach(function (nz) {
+      var dni = analityka[nz];
+      analityka[nz] = Object.keys(dni).sort().map(function (k) { return dni[k]; });
+    });
+  }
+
+  // Cele (zakładka Cele i rekordy, wiersze z bojami głównymi)
+  var cele = {};
+  var cr = ss.getSheetByName('Cele i rekordy');
+  if (cr) {
+    cr.getRange(2, 1, 6, 4).getValues().forEach(function (r) {
+      if (r[0] && r[1] !== '') cele[r[0]] = { ciezar: r[1], powt: r[2], e1rm: r[3] };
     });
   }
 
@@ -268,7 +298,7 @@ function bootstrap_() {
     });
   }
 
-  return { ok: true, czas: new Date().toISOString(), cwiczenia: cwiczenia, plan: plan, ostatnie: ostatnie, waga: waga, dieta: dieta, tygodnie: tygodnie };
+  return { ok: true, czas: new Date().toISOString(), cwiczenia: cwiczenia, plan: plan, ostatnie: ostatnie, waga: waga, dieta: dieta, tygodnie: tygodnie, analityka: analityka, cele: cele };
 }
 
 /* ---------- pomocnicze ---------- */

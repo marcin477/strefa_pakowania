@@ -2,6 +2,9 @@
 
 Każda poprawka skilla dostaje nową wersję. Zgłoszenia, które do niej doprowadziły, mają w zakładce „Trener – zgłoszenia” status „wprowadzone” i numer wersji.
 
+## 1.6 (2026-12-05)
+- Wiedza z dziennika claude.ai: plik historii (tylko w zipie), zasady 17–23 w arkuszu, tempo masy 0,3–0,5 kg (z. 12), cel 140x1 w styczniu, słownictwo w stylu.
+
 ## 1.5 (2026-12-05)
 - Martwy ciąg: trap bar i RDL na zmianę co kolejny trening PULL (zasada 16 w arkuszu), wcześniej „co tydzień”.
 

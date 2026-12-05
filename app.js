@@ -1,7 +1,7 @@
 'use strict';
 /* Strefa Pakowania: zapis treningu offline, kolejka i synchronizacja z Google Sheets. */
 
-const WERSJA = '1.3.1';
+const WERSJA = '1.4.0';
 
 /* ---------- IndexedDB ---------- */
 const db = (() => {
@@ -391,7 +391,7 @@ function vTrening() {
 }
 
 function vWaga() {
-  const lista = ((S.boot && S.boot.waga) || []).slice().reverse();
+  const grupy = grupyMiesiecy((S.boot && S.boot.waga) || []);
   const wKolejce = S.queue.filter(q => q.type === 'waga').map(q => q.data);
   return `<h2>Waga</h2>
     <div class="card">
@@ -404,7 +404,16 @@ function vWaga() {
       <button class="btn main block" style="margin-top:12px" data-act="save-waga">Zapisz</button>
     </div>
     ${wKolejce.length ? `<div class="card"><h3>Czeka na wysłanie</h3>${wKolejce.map(w => `<div class="stat"><span>${dataPL(w.data)}</span><span>${fmt(w.masa)} kg</span></div>`).join('')}</div>` : ''}
-    ${lista.length ? `<div class="card"><h3>Ostatnie dni</h3>${lista.map(w => `<div class="stat"><span>${dataPL(w.data)} ${w.uwagi ? `<span class="muted">· ${esc(w.uwagi)}</span>` : ''}</span><span>${fmt(w.masa)} kg <span class="muted">śr. ${fmt(w.srednia)}</span></span></div>`).join('')}</div>` : ''}`;
+    ${grupy.map((m, i) => {
+      const poprz = grupy[i + 1];
+      const zm = poprz && m.sr !== '' && poprz.sr !== '' ? okr(m.sr - poprz.sr, 2) : null;
+      const [r, mm] = m.k.split('-');
+      return `<details class="card mies"${i === 0 ? ' open' : ''}>
+        <summary><span><b>${MIES[Number(mm) - 1]} ${r}</b></span><span>${m.sr !== '' ? `śr. ${fmt(m.sr)} kg` : ''}${zm != null ? ` <span class="muted">(${zm >= 0 ? '+' : ''}${fmt(zm)})</span>` : ''}</span></summary>
+        <div class="muted" style="margin:6px 0">${m.wpisy.length} odczytów${m.min !== '' ? ` · min ${fmt(m.min)} · max ${fmt(m.max)}` : ''} · średnia bez dni zaburzonych</div>
+        ${m.wpisy.map(w => `<div class="stat"><span>${dataPL(w.data)} ${w.uwagi ? `<span class="muted">· ${esc(w.uwagi)}</span>` : ''}</span><span>${fmt(w.masa)} kg${w.srednia !== '' && w.srednia != null ? ` <span class="muted">śr. ${fmt(w.srednia)}</span>` : ''}</span></div>`).join('')}
+      </details>`;
+    }).join('')}`;
 }
 
 function vTydzien() {
@@ -453,9 +462,146 @@ function vUstawienia() {
     <div class="muted">Wersja ${WERSJA}</div>`;
 }
 
+/* ---------- analityka i wykresy ---------- */
+const MIES = ['styczeń', 'luty', 'marzec', 'kwiecień', 'maj', 'czerwiec', 'lipiec', 'sierpień', 'wrzesień', 'październik', 'listopad', 'grudzień'];
+const ZAKRESY = [['3m', '3 mies.', 92], ['6m', '6 mies.', 183], ['all', 'wszystko', 0]];
+const ms = k => new Date(k + 'T12:00:00').getTime();
+const okr = (v, n = 1) => Math.round(v * 10 ** n) / 10 ** n;
+const WYKRESY = {};   // id -> dane do podpowiedzi
+
+function odcinek(lista, klucz) {
+  const z = ZAKRESY.find(x => x[0] === S.zakres) || ZAKRESY[2];
+  if (!z[2] || !lista.length) return lista;
+  const od = kluczDaty(new Date(Date.now() - z[2] * 864e5));
+  return lista.filter(p => klucz(p) >= od);
+}
+
+function krokOsi(min, max) {
+  const r = max - min || 1;
+  const k = [1, 2, 2.5, 5, 10, 20, 25, 50].find(s => r / s <= 5) || 100;
+  return k;
+}
+
+/* Wykres liniowy w SVG: jedna oś Y, oś X proporcjonalna do czasu.
+   seria: [{x: ms, y, txt}], tlo: opcjonalne punkty surowe (waga), cel: liczba */
+function wykres(id, { seria, tlo = [], cel = null, jedn = 'kg' }) {
+  const W = 600, H = 260, L = 52, R = 12, T = 16, B = 34;
+  const wszystkie = seria.concat(tlo);
+  if (seria.length < 2) return '<div class="muted">Za mało danych na wykres.</div>';
+  let ymin = Math.min(...wszystkie.map(p => p.y)), ymax = Math.max(...wszystkie.map(p => p.y));
+  if (cel != null && cel <= ymax * 1.15) ymax = Math.max(ymax, cel);
+  const k = krokOsi(ymin, ymax);
+  ymin = Math.floor(ymin / k) * k; ymax = Math.ceil(ymax / k) * k;
+  if (ymax === ymin) ymax += k;
+  const xmin = Math.min(...wszystkie.map(p => p.x)), xmax = Math.max(...wszystkie.map(p => p.x));
+  const sx = x => L + (x - xmin) / ((xmax - xmin) || 1) * (W - L - R);
+  const sy = y => T + (1 - (y - ymin) / (ymax - ymin)) * (H - T - B);
+  let s = '';
+  for (let y = ymin; y <= ymax + 1e-9; y += k) {
+    s += `<line x1="${L}" x2="${W - R}" y1="${sy(y)}" y2="${sy(y)}" class="ch-grid"/><text x="${L - 6}" y="${sy(y) + 4}" class="ch-ax" text-anchor="end">${fmt(okr(y))}</text>`;
+  }
+  // etykiety miesięcy na osi X (co tyle, żeby się nie zderzały)
+  const d0 = new Date(xmin), mies = [];
+  for (let d = new Date(d0.getFullYear(), d0.getMonth() + 1, 1); d.getTime() <= xmax; d.setMonth(d.getMonth() + 1)) mies.push(new Date(d));
+  const co = Math.ceil(mies.length / 6) || 1;
+  mies.forEach((d, i) => {
+    if (i % co) return;
+    const x = sx(d.getTime());
+    s += `<line x1="${x}" x2="${x}" y1="${H - B}" y2="${H - B + 4}" class="ch-grid"/><text x="${x}" y="${H - 10}" class="ch-ax" text-anchor="middle">${MIES[d.getMonth()].slice(0, 3)}${d.getMonth() === 0 ? ' ' + String(d.getFullYear()).slice(2) : ''}</text>`;
+  });
+  if (cel != null && cel <= ymax) {
+    s += `<line x1="${L}" x2="${W - R}" y1="${sy(cel)}" y2="${sy(cel)}" class="ch-cel"/><text x="${W - R}" y="${sy(cel) - 4}" class="ch-ax" text-anchor="end">cel ${fmt(cel)}</text>`;
+  }
+  tlo.forEach(p => { s += `<circle cx="${sx(p.x)}" cy="${sy(p.y)}" r="3.5" class="${p.zab ? 'ch-tlo zab' : 'ch-tlo'}"/>`; });
+  s += `<polyline points="${seria.map(p => `${sx(p.x)},${sy(p.y)}`).join(' ')}" class="ch-line"/>`;
+  if (seria.length <= 40) seria.forEach(p => { s += `<circle cx="${sx(p.x)}" cy="${sy(p.y)}" r="5.5" class="ch-dot"/>`; });
+  s += `<line class="ch-cross" x1="0" x2="0" y1="${T}" y2="${H - B}" visibility="hidden"/><circle class="ch-hl" r="7" visibility="hidden"/>`;
+  WYKRESY[id] = { pts: seria.map(p => ({ ...p, px: sx(p.x), py: sy(p.y) })), W, jedn };
+  return `<div class="chart" data-chart="${id}"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="wykres">${s}</svg><div class="ch-tip" hidden></div></div>`;
+}
+
+function podpowiedz(e) {
+  const box = e.target.closest('.chart');
+  if (!box) return;
+  const d = WYKRESY[box.dataset.chart];
+  if (!d) return;
+  const svg = box.querySelector('svg'), r = svg.getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width * d.W;
+  let best = d.pts[0];
+  d.pts.forEach(p => { if (Math.abs(p.px - x) < Math.abs(best.px - x)) best = p; });
+  const cross = svg.querySelector('.ch-cross'), hl = svg.querySelector('.ch-hl'), tip = box.querySelector('.ch-tip');
+  cross.setAttribute('x1', best.px); cross.setAttribute('x2', best.px); cross.setAttribute('visibility', 'visible');
+  hl.setAttribute('cx', best.px); hl.setAttribute('cy', best.py); hl.setAttribute('visibility', 'visible');
+  tip.hidden = false;
+  tip.innerHTML = best.txt;
+  const lewo = best.px / d.W * r.width;
+  tip.style.left = Math.min(Math.max(lewo - tip.offsetWidth / 2, 0), r.width - tip.offsetWidth) + 'px';
+}
+
+function kartaBoju(nazwa, i) {
+  const dane = (S.boot.analityka || {})[nazwa] || [];
+  const pkt = odcinek(dane.filter(p => p[1] > 0), p => p[0]);
+  if (!pkt.length) return '';
+  const cel = S.boot.cele && S.boot.cele[nazwa];
+  const celE = cel ? num(cel.e1rm) : null;
+  const bw = jednostkaDla(nazwa) === 'kg+BW';
+  const seria = pkt.map(p => ({
+    x: ms(p[0]), y: p[1],
+    txt: `<b>${dataKrotka(p[0])}.${p[0].slice(2, 4)}</b> e1RM ${fmt(p[1])} kg<br>najcięższa seria: ${bw ? '+' + fmt(okr(p[2] - wagaDnia(p[0]))) : fmt(p[2])}×${p[3]}`
+  }));
+  const naj = Math.max(...pkt.map(p => p[1]));
+  const zm = okr(pkt[pkt.length - 1][1] - pkt[0][1]);
+  return `<div class="card">
+    <div class="ex-head"><h3>${esc(nazwa)}</h3><span class="muted">${pkt.length} sesji</span></div>
+    <div class="ch-kpi"><span><b>${fmt(naj)}</b> kg najlepszy e1RM</span><span>${zm >= 0 ? '+' : ''}${fmt(zm)} kg w zakresie</span>${cel ? `<span>cel ${fmt(cel.ciezar)}×${cel.powt}${celE && celE > naj ? ` · brakuje ${fmt(okr(celE - naj))} kg` : ''}</span>` : ''}</div>
+    ${wykres('b' + i, { seria, cel: celE })}
+    ${bw ? '<div class="muted">e1RM liczony z masą ciała i obciążeniem.</div>' : ''}
+  </div>`;
+}
+
+function wagaDnia(k) {
+  const w = (S.boot.waga || []).filter(x => x.data <= k).pop();
+  return w ? num(w.masa) || 0 : 0;
+}
+
+function vAnalityka() {
+  if (!S.boot || !S.boot.analityka) return `<h2>Analityka</h2><div class="card muted">Brak danych. Pobierz plan w Ustawieniach (wymaga aktualnego skryptu w arkuszu).</div>`;
+  const cw = S.boot.cwiczenia || [];
+  const glowne = cw.filter(c => c.rola === 'bój główny' && (S.boot.analityka[c.nazwa] || []).length > 1).map(c => c.nazwa);
+  const inne = Object.keys(S.boot.analityka).filter(n => !glowne.includes(n) && S.boot.analityka[n].filter(p => p[1] > 0).length > 2).sort((a, b) => a.localeCompare(b, 'pl'));
+  if (!S.inne || !inne.includes(S.inne)) S.inne = inne.includes('Wyciskanie nad głowę (OHP)') ? 'Wyciskanie nad głowę (OHP)' : inne[0];
+  // waga: surowe odczyty w tle, średnia 7 dni jako linia
+  const wg = odcinek((S.boot.waga || []).filter(w => num(w.masa) !== ''), w => w.data);
+  const sr = wg.filter(w => num(w.srednia) !== '').map(w => ({ x: ms(w.data), y: num(w.srednia), txt: `<b>${dataKrotka(w.data)}.${w.data.slice(2, 4)}</b> średnia 7 dni ${fmt(w.srednia)} kg<br>odczyt ${fmt(w.masa)} kg${w.zab ? ' (zaburzony)' : ''}` }));
+  const tlo = wg.map(w => ({ x: ms(w.data), y: num(w.masa), zab: w.zab }));
+  const zmW = sr.length > 1 ? okr(sr[sr.length - 1].y - sr[0].y, 2) : 0;
+  return `<h2>Analityka</h2>
+    <div class="chips" style="margin-bottom:12px">${ZAKRESY.map(z => `<button class="chip${(S.zakres || 'all') === z[0] ? ' on' : ''}" data-act="zakres" data-z="${z[0]}">${z[1]}</button>`).join('')}</div>
+    ${glowne.map((n, i) => kartaBoju(n, i)).join('')}
+    <div class="card">
+      <div class="ex-head"><h3>Masa ciała</h3><span class="muted">${wg.length} odczytów</span></div>
+      <div class="ch-kpi"><span><b>${sr.length ? fmt(sr[sr.length - 1].y) : '–'}</b> kg średnia 7 dni</span><span>${zmW >= 0 ? '+' : ''}${fmt(zmW)} kg w zakresie</span></div>
+      ${wykres('waga', { seria: sr, tlo })}
+      <div class="ch-leg"><span><i class="lg-line"></i>średnia 7 dni</span><span><i class="lg-dot"></i>odczyt</span><span><i class="lg-dot zab"></i>zaburzony</span></div>
+    </div>
+    ${inne.length ? `<div class="card"><label>Pozostałe ćwiczenia</label><select id="aInne">${inne.map(n => `<option${n === S.inne ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></div>${kartaBoju(S.inne, 'x')}` : ''}
+    <div class="muted">e1RM = ciężar × (1 + powtórzenia/30) z najlepszej serii roboczej dnia (wzór Epleya, 1–12 powtórzeń). Dotknij wykresu, żeby zobaczyć szczegóły.</div>`;
+}
+
+/* ---------- waga: podział na miesiące ---------- */
+function grupyMiesiecy(lista) {
+  const g = {};
+  lista.forEach(w => { (g[w.data.slice(0, 7)] = g[w.data.slice(0, 7)] || []).push(w); });
+  return Object.keys(g).sort().reverse().map(k => {
+    const czyste = g[k].filter(w => !w.zab && num(w.masa) !== '').map(w => num(w.masa));
+    const sr = czyste.length ? okr(czyste.reduce((a, b) => a + b, 0) / czyste.length, 2) : '';
+    return { k, wpisy: g[k].slice().reverse(), sr, min: czyste.length ? Math.min(...czyste) : '', max: czyste.length ? Math.max(...czyste) : '' };
+  });
+}
+
 function render() {
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === S.tab));
-  const v = { trening: vTrening, waga: vWaga, tydzien: vTydzien, ustawienia: vUstawienia }[S.tab];
+  const v = { trening: vTrening, waga: vWaga, analityka: vAnalityka, tydzien: vTydzien, ustawienia: vUstawienia }[S.tab];
   $('#view').innerHTML = v();
   badge();
 }
@@ -514,6 +660,7 @@ document.addEventListener('click', async e => {
       break;
     }
     case 'przeglad': kopiujPolecenie(); return;
+    case 'zakres': S.zakres = b.dataset.z; render(); return;
     case 'dieta':
       await doKolejki('dieta', { data: dzis(), ocena: b.dataset.o, uwagi: ($('#dUwagi').value || '').trim() });
       document.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === b));
@@ -558,6 +705,10 @@ document.addEventListener('input', e => {
     zapiszDraft();
   }
 });
+
+document.addEventListener('pointerdown', podpowiedz);
+document.addEventListener('pointermove', e => { if (e.buttons || e.pointerType === 'mouse') podpowiedz(e); });
+document.addEventListener('change', e => { if (e.target.id === 'aInne') { S.inne = e.target.value; render(); } });
 
 window.addEventListener('online', () => synchronizuj(true));
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') synchronizuj(true); });
