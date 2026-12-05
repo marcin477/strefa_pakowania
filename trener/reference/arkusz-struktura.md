@@ -35,7 +35,7 @@ Nazwy w Plan muszą się zgadzać z kolumną A co do znaku.
 ## Plan (jedna pozycja w wierszu)
 A Tydzień od · B Data · C Dzień (pn, wt, śr, czw, pt, sob, nd) · D Sesja · E Kol. · F Ćwiczenie · G Serie (liczba) · H Powtórzenia (liczba albo zakres, np. 8-10) · I Ciężar (liczba, pusta gdy bez obciążenia) · J Jednostka · K RIR docelowy (np. 2 albo 3-4) · L Uwagi (numer zasady w formie „(z. 6)”, informacja o serii szczytowej)
 
-Serie szczytowe i zejściowe tego samego ćwiczenia zapisuj jako dwa wiersze z tym samym Kol., na przykład „1 x 2, 127,5 kg, uwaga: seria szczytowa” i „3 x 4, 110 kg, uwaga: zejściowe”. Rozgrzewek nie planuj.
+Jedno ćwiczenie to jeden wiersz, bo aplikacja z każdego wiersza robi osobną kartę ćwiczenia. Przy serii szczytowej w kolumnach G-I wpisz serie zejściowe, a serię szczytową opisz w Uwagach, na przykład G 3, H 4, I 110, Uwagi „najpierw seria szczytowa 1 x 2, 127,5 kg (z. 3)”. Rozgrzewek nie planuj.
 
 Aplikacja pobiera wiersze z datą od 7 dni wstecz. Starych wierszy nie usuwaj.
 
