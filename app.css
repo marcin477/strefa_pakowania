@@ -62,3 +62,13 @@ textarea { min-height: 64px; resize: vertical; }
 #toast { position: fixed; left: 50%; bottom: 80px; transform: translateX(-50%); background: var(--panel2); border: 1px solid var(--line); padding: 10px 16px; border-radius: 10px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 90vw; }
 #toast.show { opacity: 1; }
 .sticky-bottom { position: sticky; bottom: calc(64px + env(safe-area-inset-bottom)); padding: 8px 0; background: linear-gradient(transparent, var(--bg) 30%); }
+.serie-in { margin-top: 10px; min-height: 52px; font-size: 17px; letter-spacing: .2px; }
+.podglad { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; }
+.pchip { border: 1px solid var(--line); background: var(--panel2); border-radius: 8px; padding: 4px 8px; font-size: 14px; min-height: 32px; }
+.pchip b { margin-right: 2px; }
+.pchip.R { color: var(--muted); }
+.pchip.P b { color: var(--ok); }
+.pchip.D b { color: var(--accent); }
+.pchip.T b { color: var(--warn); }
+.podglad .warn { width: 100%; color: var(--warn); font-size: 13px; }
+.uwagi-in { margin-top: 6px; min-height: 40px; font-size: 14px; }

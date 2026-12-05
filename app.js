@@ -1,7 +1,7 @@
 'use strict';
 /* Strefa Pakowania: zapis treningu offline, kolejka i synchronizacja z Google Sheets. */
 
-const WERSJA = '1.0.0';
+const WERSJA = '1.1.0';
 
 /* ---------- IndexedDB ---------- */
 const db = (() => {
@@ -61,8 +61,9 @@ const dzis = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTi
 const num = v => { if (v === '' || v == null) return ''; const n = Number(String(v).replace(',', '.')); return isFinite(n) ? n : ''; };
 const fmt = v => (v === '' || v == null) ? '' : String(v).replace('.', ',');
 const dataPL = k => { if (!k) return ''; const [y, m, d] = k.split('-'); return `${d}.${m}`; };
-const DNI = ['nd', 'pn', 'wt', 'śr', 'cz', 'pt', 'sb'];
+const DNI = ['niedziela', 'poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota'];
 const dzienTyg = k => DNI[new Date(k + 'T12:00:00').getDay()];
+const dataKrotka = k => { if (!k) return ''; const [, m, d] = k.split('-'); return `${Number(d)}.${m}`; };
 
 function toast(msg) {
   const t = $('#toast');
@@ -184,6 +185,7 @@ function nowyTrening(sesja) {
     plan: opisPlanu(p),
     status: 'wykonane',
     uwagi: '',
+    tekst: '',
     serie: []
   })) : [];
   S.draft = { data: sesja ? sesja.data : dzis(), sesja: sesja ? sesja.sesja : 'PUSH', uwagi: '', cwiczenia: cw, start: new Date().toISOString() };
@@ -193,20 +195,58 @@ function nowyTrening(sesja) {
 
 function pierwszaLiczba(v) { const m = String(v == null ? '' : v).match(/\d+(?:[.,]\d+)?/); return m ? num(m[0]) : ''; }
 
-function dodajSerie(ci) {
-  const c = S.draft.cwiczenia[ci];
-  const pop = c.serie[c.serie.length - 1];
-  let s;
-  if (pop) s = { ciezar: pop.ciezar, powt: pop.powt, typ: pop.typ === 'R' ? 'P' : pop.typ, rir: '', uwagi: '' };
-  else {
-    const p = c.planObj || {};
-    s = { ciezar: pierwszaLiczba(p.ciezar), powt: pierwszaLiczba(p.powt), typ: 'P', rir: '', uwagi: '' };
+/* Szybki zapis serii: „60x10, 100x5, 115x5@1, 115x5x3” (ciężar x powt., opcjonalnie x liczba serii, @RIR). */
+const RE_SERIA = /(\d+(?:[.,]\d+)?|bw)?\s*[x×*]\s*(\d+)(?:[x×*](\d+))?(?:\s*@\s*(\d+(?:[.,]\d+)?))?/gi;
+
+function parsujSerie(tekst, jednostka) {
+  const serie = [];
+  const t = String(tekst || '');
+  let m;
+  RE_SERIA.lastIndex = 0;
+  while ((m = RE_SERIA.exec(t))) {
+    let ciezar = m[1] == null ? (jednostka === 'kg+BW' ? 0 : '') : (/bw/i.test(m[1]) ? 0 : num(m[1]));
+    const powt = num(m[2]);
+    const ile = m[3] ? Math.min(Number(m[3]), 20) : 1;
+    const rir = m[4] != null ? num(m[4]) : '';
+    for (let i = 0; i < ile; i++) serie.push({ ciezar, powt, rir: i === ile - 1 ? rir : '', typ: 'P', uwagi: '' });
   }
-  c.serie.push(s);
-  zapiszDraft();
-  render();
-  const inp = document.querySelectorAll(`[data-ci="${ci}"] .set input[data-f="powt"]`);
-  if (inp.length) inp[inp.length - 1].focus();
+  const reszta = t.replace(RE_SERIA, '').replace(/[\s,;]+/g, ' ').trim();
+  return { serie, reszta: /\d/.test(reszta) ? reszta : '' };
+}
+
+// Typ serii z planu: lżejsze przed pierwszą roboczą to rozgrzewka, wyraźnie lżejsze po roboczych to dobicie.
+function typyAuto(serie, planObj) {
+  const wagi = serie.map(x => Number(x.ciezar) || 0);
+  let W = Number(pierwszaLiczba(planObj && planObj.ciezar)) || 0;
+  if (!W) W = Math.max(0, ...wagi);
+  if (!W) return serie.map(() => 'P');
+  const f = wagi.findIndex(w => w >= 0.95 * W);
+  if (f < 0) return serie.map(() => 'P');
+  return wagi.map((w, i) => (i < f ? 'R' : w < 0.8 * W ? 'D' : 'P'));
+}
+
+function przeliczSerie(c) {
+  const { serie, reszta } = parsujSerie(c.tekst, c.jednostka);
+  const auto = typyAuto(serie, c.planObj);
+  const recz = c.typyRecznie || {};
+  serie.forEach((x, i) => {
+    const r = recz[i];
+    x.typ = r && r.ciezar === x.ciezar && r.powt === x.powt ? r.typ : auto[i];
+  });
+  c.serie = serie;
+  c.reszta = reszta;
+}
+
+function tekstZSerii(serie) {
+  return (serie || []).filter(x => x.ciezar !== '' || x.powt !== '')
+    .map(x => `${fmt(x.ciezar === '' ? '' : x.ciezar)}x${fmt(x.powt)}${x.rir !== '' && x.rir != null ? '@' + fmt(x.rir) : ''}`).join(', ');
+}
+
+function podgladHTML(c) {
+  if (!c.serie.length && !c.reszta) return '';
+  return `${c.serie.map((x, si) => `<button class="pchip ${x.typ}" data-act="typ" data-si="${si}" title="${TYP_OPIS[x.typ]}">
+      <b>${x.typ}</b> ${esc(fmt(x.ciezar))}${x.ciezar === '' ? '' : '×'}${esc(fmt(x.powt))}${x.rir !== '' ? ' @' + esc(fmt(x.rir)) : ''}</button>`).join('')}
+    ${c.reszta ? `<div class="warn">Nie rozpoznano: ${esc(c.reszta)}</div>` : ''}`;
 }
 
 const TYPY = ['R', 'P', 'D', 'T'];
@@ -214,6 +254,9 @@ const TYP_OPIS = { R: 'rozgrzewka', P: 'robocza', D: 'dobicie', T: 'test' };
 
 async function zakonczTrening() {
   const d = S.draft;
+  d.cwiczenia.forEach(przeliczSerie);
+  const zle = d.cwiczenia.filter(c => c.reszta);
+  if (zle.length && !confirm(`Nie wszystko udało się odczytać: ${zle.map(c => c.nazwa + ' („' + c.reszta + '”)').join(', ')}.\nZapisać bez tych fragmentów?`)) return;
   const puste = d.cwiczenia.filter(c => c.status === 'wykonane' && !c.serie.length);
   if (puste.length && !confirm(`Bez zapisanych serii: ${puste.map(c => c.nazwa).join(', ')}.\nOznaczyć je jako „nie wykonano” i zakończyć?`)) return;
   puste.forEach(c => { c.status = 'nie wykonano'; });
@@ -242,7 +285,7 @@ function vTrening() {
     const przyszle = sesje.filter(s => s.data >= dzisK);
     const minione = sesje.filter(s => s.data < dzisK);
     const pozycja = s => `<button class="btn list-item" data-act="start" data-k="${esc(s.data + '|' + s.sesja)}">
-        <strong>${esc(s.sesja)}</strong> · ${dzienTyg(s.data)} ${dataPL(s.data)}
+        <strong>${esc(s.sesja)}</strong> · ${dzienTyg(s.data)} ${dataKrotka(s.data)}
         <div class="muted">${s.cwiczenia.map(c => esc(c.nazwa)).join(', ')}</div></button>`;
     return `<h2>Trening</h2>
       ${przyszle.length ? `<div class="card"><h3>Z planu</h3><div style="margin-top:8px">${przyszle.map(pozycja).join('')}</div></div>` : ''}
@@ -251,12 +294,16 @@ function vTrening() {
       <button class="btn block" data-act="start-wolny">Trening bez planu</button>`;
   }
   const d = S.draft;
+  d.cwiczenia.forEach(c => { if (c.tekst === undefined) c.tekst = tekstZSerii(c.serie); przeliczSerie(c); });
   const nazwy = ((S.boot && S.boot.cwiczenia) || []).map(c => `<option value="${esc(c.nazwa)}">`).join('');
   return `<div class="card">
-      <div class="row">
-        <div class="grow"><label>Data</label><input type="date" data-d="data" value="${esc(d.data)}"></div>
-        <div class="grow"><label>Sesja</label><select data-d="sesja">${['PUSH', 'PULL', 'LEGS', 'INNE'].map(s => `<option ${s === d.sesja ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
-      </div>
+      <h2 style="margin:0">${esc(d.sesja)} · ${dzienTyg(d.data)} ${dataKrotka(d.data)}</h2>
+      <details style="margin-top:6px"><summary class="muted">zmień datę albo sesję</summary>
+        <div class="row">
+          <div class="grow"><label>Data</label><input type="date" data-d="data" value="${esc(d.data)}"></div>
+          <div class="grow"><label>Sesja</label><select data-d="sesja">${['PUSH', 'PULL', 'LEGS', 'INNE'].map(s => `<option ${s === d.sesja ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
+        </div>
+      </details>
     </div>
     ${d.cwiczenia.map((c, ci) => `
     <div class="card" data-ci="${ci}">
@@ -270,32 +317,22 @@ function vTrening() {
           ${['wykonane', 'przerwane', 'pominięte'].map(s => `<option ${s === c.status ? 'selected' : ''}>${s}</option>`).join('')}
         </select>
       </div>
-      ${c.serie.length ? `<div class="sets">
-        <div class="set-head"><span>#</span><span>typ</span><span>${c.jednostka === 'poz' ? 'pozycja' : c.jednostka === 'kg+BW' ? '+kg' : 'kg'}</span><span>powt.</span><span>RIR</span><span></span></div>
-        ${c.serie.map((s, si) => `<div class="set" data-si="${si}">
-          <span class="n">${si + 1}</span>
-          <button class="typ ${s.typ}" data-act="typ" title="${TYP_OPIS[s.typ]}">${s.typ}</button>
-          <input inputmode="decimal" data-f="ciezar" value="${esc(fmt(s.ciezar))}" aria-label="ciężar">
-          <input inputmode="numeric" data-f="powt" value="${esc(fmt(s.powt))}" aria-label="powtórzenia">
-          <input inputmode="numeric" data-f="rir" value="${esc(fmt(s.rir))}" placeholder="–" aria-label="RIR">
-          <button class="del" data-act="del-set" aria-label="usuń serię">×</button>
-        </div>`).join('')}
-      </div>` : ''}
-      <div class="row" style="margin-top:10px">
-        <button class="btn main grow" data-act="add-set">+ seria</button>
-        <button class="btn small ghost" data-act="note">${c.uwagi ? 'notatka ✓' : 'notatka'}</button>
-        <button class="btn small ghost" data-act="del-ex" aria-label="usuń ćwiczenie">usuń</button>
+      <textarea class="serie-in" data-c="tekst" rows="2" autocapitalize="off" autocomplete="off" spellcheck="false"
+        placeholder="${c.jednostka === 'kg+BW' ? 'np. 10x4, 15x5, 27,5x2, 15x5' : c.jednostka === 'poz' ? 'np. 10x12, 11x12, 11x10' : 'np. 60x10, 100x5, 115x5, 115x5'}">${esc(c.tekst)}</textarea>
+      <div class="podglad">${podgladHTML(c)}</div>
+      <input class="uwagi-in" data-c="uwagi" value="${esc(c.uwagi)}" placeholder="uwagi do ćwiczenia (np. ledwo, łokieć czuć)">
+      <div class="row" style="justify-content:flex-end;margin-top:6px">
+        <button class="btn small ghost" data-act="del-ex">usuń ćwiczenie</button>
       </div>
-      ${c.pokazNotatke || c.uwagi ? `<textarea data-c="uwagi" placeholder="np. łokieć czuć, ledwo, zapas 1 powt.">${esc(c.uwagi)}</textarea>` : ''}
     </div>`).join('')}
     <div class="card">
-      <label>Dodaj ćwiczenie</label>
+      <label>Dodaj ćwiczenie spoza planu</label>
       <div class="row"><input list="cwlist" id="nowe" placeholder="nazwa ćwiczenia"><button class="btn" data-act="add-ex">Dodaj</button></div>
       <datalist id="cwlist">${nazwy}</datalist>
       <label>Notatka do całego treningu</label>
       <textarea data-d="uwagi" placeholder="samopoczucie, sen, zmęczenie">${esc(d.uwagi)}</textarea>
     </div>
-    <div class="muted" style="margin-bottom:8px">Typ serii: R rozgrzewka, P robocza, D dobicie, T test. Dotknij litery, aby zmienić. RIR wpisz przynajmniej przy ostatniej serii roboczej bojów głównych.</div>
+    <div class="muted" style="margin-bottom:8px">Serie wpisuj jako ciężar x powtórzenia, po przecinku: <b>60x10, 100x5, 115x5</b>. Kilka takich samych serii: <b>115x5x3</b>. RIR: <b>115x5@1</b>. Bez ciężaru: <b>x15</b>. Pod polem widać, jak aplikacja odczytała serie: R rozgrzewka, P robocza, D dobicie, T test. Dotknij serii, aby zmienić typ.</div>
     <div class="sticky-bottom row">
       <button class="btn danger" data-act="cancel">Porzuć</button>
       <button class="btn main grow" data-act="finish">Zakończ trening</button>
@@ -390,16 +427,17 @@ document.addEventListener('click', async e => {
       break;
     }
     case 'start-wolny': nowyTrening(null); break;
-    case 'add-set': dodajSerie(ci); break;
     case 'typ': {
-      const s = S.draft.cwiczenia[ci].serie[si];
-      s.typ = TYPY[(TYPY.indexOf(s.typ) + 1) % TYPY.length];
-      b.className = 'typ ' + s.typ; b.textContent = s.typ; b.title = TYP_OPIS[s.typ];
+      const c = S.draft.cwiczenia[ci];
+      const x = c.serie[si];
+      const typ = TYPY[(TYPY.indexOf(x.typ) + 1) % TYPY.length];
+      c.typyRecznie = c.typyRecznie || {};
+      c.typyRecznie[si] = { typ, ciezar: x.ciezar, powt: x.powt };
+      przeliczSerie(c);
+      ciEl.querySelector('.podglad').innerHTML = podgladHTML(c);
       zapiszDraft();
       break;
     }
-    case 'del-set': S.draft.cwiczenia[ci].serie.splice(si, 1); zapiszDraft(); render(); break;
-    case 'note': S.draft.cwiczenia[ci].pokazNotatke = true; render(); break;
     case 'del-ex':
       if (confirm(`Usunąć ${S.draft.cwiczenia[ci].nazwa} z tego treningu?`)) { S.draft.cwiczenia.splice(ci, 1); zapiszDraft(); render(); }
       break;
@@ -407,7 +445,7 @@ document.addEventListener('click', async e => {
       const n = $('#nowe').value.trim();
       if (!n) return;
       const kol = Math.max(0, ...S.draft.cwiczenia.map(c => Number(c.kol) || 0)) + 1;
-      S.draft.cwiczenia.push({ kol, nazwa: n, jednostka: jednostkaDla(n), plan: '', status: 'wykonane', uwagi: '', serie: [] });
+      S.draft.cwiczenia.push({ kol, nazwa: n, jednostka: jednostkaDla(n), plan: '', status: 'wykonane', uwagi: '', tekst: '', serie: [] });
       zapiszDraft(); render();
       break;
     }
@@ -452,9 +490,11 @@ document.addEventListener('input', e => {
   const ciEl = t.closest('[data-ci]');
   if (!ciEl) return;
   const c = S.draft.cwiczenia[Number(ciEl.dataset.ci)];
-  if (t.dataset.c) { c[t.dataset.c] = t.value; zapiszDraft(); return; }
-  const siEl = t.closest('[data-si]');
-  if (siEl && t.dataset.f) { c.serie[Number(siEl.dataset.si)][t.dataset.f] = t.value; zapiszDraft(); }
+  if (t.dataset.c) {
+    c[t.dataset.c] = t.value;
+    if (t.dataset.c === 'tekst') { przeliczSerie(c); ciEl.querySelector('.podglad').innerHTML = podgladHTML(c); }
+    zapiszDraft();
+  }
 });
 
 window.addEventListener('online', () => synchronizuj(true));
