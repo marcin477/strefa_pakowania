@@ -1,7 +1,7 @@
 'use strict';
 /* Strefa Pakowania: zapis treningu offline, kolejka i synchronizacja z Google Sheets. */
 
-const WERSJA = '1.4.0';
+const WERSJA = '1.4.1';
 
 /* ---------- IndexedDB ---------- */
 const db = (() => {
@@ -65,12 +65,12 @@ const DNI = ['niedziela', 'poniedziałek', 'wtorek', 'środa', 'czwartek', 'pią
 const dzienTyg = k => DNI[new Date(k + 'T12:00:00').getDay()];
 const dataKrotka = k => { if (!k) return ''; const [, m, d] = k.split('-'); return `${Number(d)}.${m}`; };
 
-function toast(msg) {
+function toast(msg, ms = 2200) {
   const t = $('#toast');
   t.textContent = msg;
   t.classList.add('show');
   clearTimeout(toast._t);
-  toast._t = setTimeout(() => t.classList.remove('show'), 2200);
+  toast._t = setTimeout(() => t.classList.remove('show'), ms);
 }
 
 async function zapiszDraft() { if (S.draft) await db.set('draft', S.draft); else await db.del('draft'); }
@@ -87,19 +87,31 @@ function badge() {
 }
 
 /* ---------- sieć ---------- */
+let pobieranie = false;
 async function pobierzPlan(cichy) {
   if (!S.cfg.url || !S.cfg.token) { if (!cichy) toast('Uzupełnij adres i token w Ustawieniach'); return; }
+  if (pobieranie) { if (!cichy) toast('Pobieranie już trwa…'); return; }
+  pobieranie = true;
+  if (!cichy) { toast('Pobieram plan…', 90000); document.querySelectorAll('[data-act="pull"]').forEach(b => { b.disabled = true; b.textContent = 'Pobieram…'; }); }
+  const ctrl = new AbortController();
+  const limit = setTimeout(() => ctrl.abort(), 90000);
   try {
-    const r = await fetch(`${S.cfg.url}?action=bootstrap&token=${encodeURIComponent(S.cfg.token)}`, { redirect: 'follow' });
-    const j = await r.json();
+    const r = await fetch(`${S.cfg.url}?action=bootstrap&token=${encodeURIComponent(S.cfg.token)}`, { redirect: 'follow', signal: ctrl.signal });
+    const tekst = await r.text();
+    let j;
+    try { j = JSON.parse(tekst); } catch (_) { throw new Error(`skrypt nie zwrócił danych (HTTP ${r.status}); możliwe, że wymaga ponownej autoryzacji albo wdrożenia`); }
     if (!j.ok) throw new Error(j.blad || 'błąd serwera');
     S.boot = j;
     await db.set('boot', j);
+    S.lastError = '';
     if (!cichy) toast('Plan pobrany');
-    render();
   } catch (e) {
-    S.lastError = String(e.message || e);
-    if (!cichy) toast('Brak połączenia, zostaje ostatni zapisany plan');
+    S.lastError = e.name === 'AbortError' ? 'skrypt nie odpowiedział w 90 s' : String(e.message || e);
+    if (!cichy) toast('Nie udało się pobrać planu: ' + S.lastError, 8000);
+  } finally {
+    clearTimeout(limit);
+    pobieranie = false;
+    render();
   }
 }
 
@@ -565,7 +577,9 @@ function wagaDnia(k) {
 }
 
 function vAnalityka() {
-  if (!S.boot || !S.boot.analityka) return `<h2>Analityka</h2><div class="card muted">Brak danych. Pobierz plan w Ustawieniach (wymaga aktualnego skryptu w arkuszu).</div>`;
+  if (!S.boot || !S.boot.analityka) return `<h2>Analityka</h2><div class="card"><div class="muted">${S.boot ? 'Telefon ma dane pobrane ze starego skryptu, bez historii serii. Pobierz plan jeszcze raz.' : 'Brak pobranych danych.'}</div>
+      ${S.lastError ? `<div class="warn-box">Ostatni błąd: ${esc(S.lastError)}</div>` : ''}
+      <button class="btn main block" style="margin-top:10px" data-act="pull">Pobierz dane z arkusza</button></div>`;
   const cw = S.boot.cwiczenia || [];
   const glowne = cw.filter(c => c.rola === 'bój główny' && (S.boot.analityka[c.nazwa] || []).length > 1).map(c => c.nazwa);
   const inne = Object.keys(S.boot.analityka).filter(n => !glowne.includes(n) && S.boot.analityka[n].filter(p => p[1] > 0).length > 2).sort((a, b) => a.localeCompare(b, 'pl'));
