@@ -1,7 +1,7 @@
 'use strict';
 /* Strefa Pakowania: zapis treningu offline, kolejka i synchronizacja z Google Sheets. */
 
-const WERSJA = '1.7.0';
+const WERSJA = '1.7.1';
 
 /* ---------- IndexedDB ---------- */
 const db = (() => {
@@ -88,6 +88,13 @@ function badge() {
 
 /* ---------- sieć ---------- */
 let pobieranie = false;
+// Każde urządzenie trzyma własną kopię danych: przy otwarciu aplikacji odśwież ją, gdy ma ponad 15 minut
+function odswiezDane() {
+  if (!navigator.onLine || !S.cfg.url || !S.cfg.token) return;
+  const wiek = S.boot && S.boot.czas ? Date.now() - new Date(S.boot.czas).getTime() : Infinity;
+  if (wiek > 15 * 60 * 1000) pobierzPlan(true);
+}
+
 async function pobierzPlan(cichy) {
   if (!S.cfg.url || !S.cfg.token) { if (!cichy) toast('Uzupełnij adres i token w Ustawieniach'); return; }
   if (pobieranie) { if (!cichy) toast('Pobieranie już trwa…'); return; }
@@ -112,7 +119,9 @@ async function pobierzPlan(cichy) {
   } finally {
     clearTimeout(limit);
     pobieranie = false;
-    render();
+    // ciche odświeżenie nie przerywa wpisywania (przebudowa ekranu zamknęłaby klawiaturę)
+    const pisze = document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+    if (!(cichy && pisze)) render();
   }
 }
 
@@ -895,8 +904,8 @@ document.addEventListener('input', e => {
 document.addEventListener('pointerdown', podpowiedz);
 document.addEventListener('pointermove', e => { if (e.buttons || e.pointerType === 'mouse') podpowiedz(e); });
 
-window.addEventListener('online', () => synchronizuj(true));
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') synchronizuj(true); });
+window.addEventListener('online', () => { synchronizuj(true); odswiezDane(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { synchronizuj(true); odswiezDane(); } });
 
 /* ---------- start ---------- */
 (async function start() {
@@ -908,6 +917,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
   await odswiezKolejke();
   if (!S.cfg.url) S.tab = 'ustawienia';
   render();
+  odswiezDane();
   if ('serviceWorker' in navigator) {
     // Gdy wejdzie nowa wersja aplikacji, przeładuj stronę (trwający trening jest zapisany w pamięci telefonu).
     const mialKontroler = !!navigator.serviceWorker.controller;

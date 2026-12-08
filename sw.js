@@ -1,5 +1,5 @@
 /* Strefa Pakowania: pamięć podręczna aplikacji, żeby działała bez internetu. */
-const CACHE = 'sp-1.7.0';
+const CACHE = 'sp-1.7.1';
 const PLIKI = ['./', 'index.html', 'app.css', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {
