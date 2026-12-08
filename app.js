@@ -1,7 +1,7 @@
 'use strict';
 /* Strefa Pakowania: zapis treningu offline, kolejka i synchronizacja z Google Sheets. */
 
-const WERSJA = '1.6.1';
+const WERSJA = '1.7.0';
 
 /* ---------- IndexedDB ---------- */
 const db = (() => {
@@ -262,7 +262,7 @@ const draftNieruszony = d => !d.uwagi && d.cwiczenia.every(c => !String(c.tekst 
 const sesjaWArkuszu = d => ((S.boot && S.boot.wykonanie) || []).some(w => w[0] === d.data);
 async function sprzatnijDraft() {
   const d = S.draft;
-  if (d && draftNieruszony(d) && (d.data < dzis() || sesjaWArkuszu(d))) { S.draft = null; await db.del('draft'); }
+  if (d && !d.edycja && draftNieruszony(d) && (d.data < dzis() || sesjaWArkuszu(d))) { S.draft = null; await db.del('draft'); }
 }
 
 function nowyTrening(sesja) {
@@ -358,16 +358,19 @@ async function zakonczTrening() {
       serie: c.serie.filter(s => s.ciezar !== '' || s.powt !== '').map(s => ({ ciezar: num(s.ciezar), powt: num(s.powt), typ: s.typ, rir: num(s.rir), uwagi: s.uwagi || '' }))
     }))
   };
+  if (d.edycja) data.zastap = d.edycja;
   await db.set('ostatniTrening', data);
   await doKolejki('sesja', data);
+  await dopiszDoHistorii(data, d.edycja);
   S.draft = null;
   await zapiszDraft();
-  toast('Trening zapisany');
+  toast(d.edycja ? 'Poprawka zapisana' : 'Trening zapisany');
   render();
 }
 
 /* ---------- widoki ---------- */
 function vTrening() {
+  if (!S.draft && S.hist) return vHistoriaSzczegoly();
   if (!S.draft) {
     const sesje = sesjeZPlanu();
     const dzisK = dzis();
@@ -380,14 +383,17 @@ function vTrening() {
       ${przyszle.length ? `<div class="card"><h3>Z planu</h3><div style="margin-top:8px">${przyszle.map(pozycja).join('')}</div></div>` : ''}
       ${minione.length ? `<details class="card"><summary class="muted">Minione z planu (${minione.length})</summary><div style="margin-top:8px">${minione.map(pozycja).join('')}</div></details>` : ''}
       ${!sesje.length ? `<div class="card muted">Brak planu na ten tydzień. ${S.boot ? 'Arkusz Plan jest pusty.' : 'Pobierz plan w Ustawieniach, gdy będzie internet.'}</div>` : ''}
-      <button class="btn block" data-act="start-wolny">Trening bez planu</button>`;
+      <button class="btn block" data-act="start-wolny">Trening bez planu albo zaległy</button>
+      ${vHistoriaLista()}`;
   }
   const d = S.draft;
   d.cwiczenia.forEach(c => { if (c.tekst === undefined) c.tekst = tekstZSerii(c.serie); przeliczSerie(c); });
   const nazwy = ((S.boot && S.boot.cwiczenia) || []).map(c => `<option value="${esc(c.nazwa)}">`).join('');
   const zrobione = d.cwiczenia.filter(c => c.serie.length).length;
   const robocze = d.cwiczenia.reduce((a, c) => a + c.serie.filter(x => x.typ !== 'R').length, 0);
-  const zaleglosc = d.data < dzis() ? `<div class="card warn-card"><b>Trening ${esc(d.sesja)} z ${dataKrotka(d.data)} (${dzienTyg(d.data)}) nie został zakończony.</b>
+  const zaleglosc = d.edycja ? `<div class="card info-card"><b>Poprawka treningu ${esc(d.edycja.sesja)} z ${dataKrotka(d.edycja.data)}</b>
+      <div class="muted" style="margin-top:4px">Po zapisaniu ta wersja zastąpi poprzednią w arkuszu (Serie i Ćwiczenia w sesji).</div></div>`
+    : d.data < dzis() ? `<div class="card warn-card"><b>Trening ${esc(d.sesja)} z ${dataKrotka(d.data)} (${dzienTyg(d.data)}) nie został zakończony.</b>
       <div class="muted" style="margin:4px 0 10px">${sesjaWArkuszu(d) ? 'Arkusz ma już zapis sesji z tego dnia, więc ten trening to najpewniej niepotrzebna kopia. ' : ''}Zakończ go, żeby wysłać wpisane serie, albo porzuć, żeby wrócić do planu.</div>
       <div class="row"><button class="btn danger" data-act="cancel">Porzuć i pokaż plan</button><button class="btn grow" data-act="finish">Zakończ i wyślij</button></div></div>` : '';
   return `${zaleglosc}<div class="card hero">
@@ -428,7 +434,7 @@ function vTrening() {
     <div class="muted" style="margin-bottom:8px">Serie wpisuj jako ciężar x powtórzenia, po przecinku: <b>60x10, 100x5, 115x5</b>. Kilka takich samych serii: <b>115x5x3</b>. RIR: <b>115x5@1</b>. Bez ciężaru: <b>x15</b>. Pod polem widać, jak aplikacja odczytała serie: R rozgrzewka, P robocza, D dobicie, T test. Dotknij serii, aby zmienić typ.</div>
     <div class="pasek-dolny"><div class="row">
       <button class="btn danger" data-act="cancel">Porzuć</button>
-      <button class="btn main grow" data-act="finish">Zakończ trening</button>
+      <button class="btn main grow" data-act="finish">${d.edycja ? 'Zapisz poprawkę' : 'Zakończ trening'}</button>
     </div></div>`;
 }
 
@@ -441,6 +447,74 @@ function odswiezPostep() {
     const c = d.cwiczenia[Number(el.dataset.ci)], k = el.querySelector('.kafl');
     if (c && k) { k.classList.toggle('ok', c.serie.length > 0); k.textContent = c.serie.length ? '✓' : Number(el.dataset.ci) + 1; }
   });
+}
+
+/* ---------- archiwum treningów ---------- */
+const odm = (n, f) => `${n} ${n === 1 ? f[0] : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? f[1] : f[2]}`;
+const CW = ['ćwiczenie', 'ćwiczenia', 'ćwiczeń'], SR = ['seria robocza', 'serie robocze', 'serii roboczych'];
+const robocze = h => h.c.reduce((a, c) => a + c[6].filter(x => x[2] !== 'R').length, 0);
+const kluczH = h => h.d + '|' + h.s;
+
+function vHistoriaLista() {
+  const hist = (S.boot && S.boot.historia) || null;
+  if (!hist) return `<div class="sekcja"><h3>Historia treningów</h3></div><div class="card muted">Historia pojawi się po wdrożeniu nowego skryptu w arkuszu i pobraniu planu.</div>`;
+  const mies = {};
+  hist.forEach(h => { (mies[h.d.slice(0, 7)] = mies[h.d.slice(0, 7)] || []).push(h); });
+  const klucze = Object.keys(mies).sort().reverse();
+  return `<div class="sekcja"><h3>Historia treningów</h3><span class="muted">${hist.length} sesji</span></div>
+    ${klucze.map((k, i) => `<details class="hist-mies"${i === 0 ? ' open' : ''}><summary><span>${MIES[Number(k.slice(5)) - 1]} ${k.slice(0, 4)}</span><span class="muted">${mies[k].length}</span></summary>
+      ${mies[k].map(h => {
+        const pom = h.c.filter(c => /pomini|nie wyk|nieodbyta/.test(c[3])).length;
+        return `<button class="wiersz" data-act="hist" data-k="${esc(kluczH(h))}"><span class="kafl ses">${esc((h.s || '?').slice(0, 2))}</span>
+          <span class="w-nazwa"><b>${esc(h.s || 'Trening')} · ${dzienTyg(h.d)} ${dataKrotka(h.d)}</b><span class="muted">${odm(h.c.length, CW)}, ${odm(robocze(h), SR)}${pom ? `, pominięte: ${pom}` : ''}</span></span><span class="w-war muted">›</span></button>`;
+      }).join('')}</details>`).join('')}`;
+}
+
+function vHistoriaSzczegoly() {
+  const h = ((S.boot && S.boot.historia) || []).find(x => kluczH(x) === S.hist);
+  if (!h) { S.hist = null; return vTrening(); }
+  const bw = c => c[5] === 'kg+BW';
+  return `<button class="btn ghost small" data-act="hist-wroc">‹ Historia</button>
+    <div class="card hero" style="margin-top:8px">
+      <div class="sesja-top"><span class="sesja-nazwa">${esc(h.s || 'Trening')}</span>${h.t ? `<span class="hero-chip">${esc(h.t)}</span>` : ''}</div>
+      <div class="sesja-pod">${dzienTyg(h.d)} ${dataKrotka(h.d)}</div>
+      <div class="hero-stat"><span><b>${h.c.length}</b> ${odm(h.c.length, CW).split(' ')[1]}</span><span><b>${robocze(h)}</b> ${odm(robocze(h), SR).replace(/^\d+ /, '')}</span></div>
+      ${h.u ? `<div class="hist-uw">${esc(h.u)}</div>` : ''}
+    </div>
+    ${h.c.map(c => `<div class="card">
+      <div class="ex-top"><h3 class="ex-nazwa">${esc(c[1])}</h3><span class="tag st-${/pomini|nie wyk|nieodbyta/.test(c[3]) ? 'pom' : /przerw/.test(c[3]) ? 'prz' : 'ok'}">${esc(c[3] || 'wykonane')}</span></div>
+      ${c[2] ? `<div class="tagi"><span class="tag plan-t">plan: ${esc(c[2])}</span></div>` : ''}
+      ${c[6].length ? `<div class="podglad">${c[6].map(x => `<span class="pchip ${esc(x[2])}"><b>${esc(x[2])}</b> ${bw(c) && num(x[0]) > 0 ? '+' : ''}${esc(fmt(x[0]))}${x[0] === '' ? '' : '×'}${esc(fmt(x[1]))}${x[3] !== '' && x[3] != null ? ' @' + esc(fmt(x[3])) : ''}</span>`).join('')}</div>` : '<div class="muted" style="margin-top:6px">bez zapisanych serii</div>'}
+      ${c[4] ? `<div class="plan-uw">${esc(c[4])}</div>` : ''}
+    </div>`).join('')}
+    <div class="pasek-dolny"><div class="row"><button class="btn main grow" data-act="hist-popraw">Popraw ten trening</button></div></div>`;
+}
+
+function poprawTrening(h) {
+  const cw = h.c.map((c, i) => {
+    const serie = c[6].map(x => ({ ciezar: x[0] === '' ? '' : num(x[0]), powt: x[1] === '' ? '' : num(x[1]), typ: x[2], rir: x[3] === '' || x[3] == null ? '' : num(x[3]), uwagi: x[4] || '' }));
+    const typyRecznie = {};
+    serie.forEach((x, si) => { typyRecznie[si] = { typ: x.typ, ciezar: x.ciezar, powt: x.powt }; });
+    const st = /pomini/.test(c[3]) ? 'pominięte' : /przerw/.test(c[3]) ? 'przerwane' : 'wykonane';
+    return { kol: c[0] || i + 1, nazwa: c[1], jednostka: c[5] || jednostkaDla(c[1]), planObj: null, plan: c[2], status: st, uwagi: c[4], tekst: tekstZSerii(serie), serie, typyRecznie };
+  });
+  S.draft = { data: h.d, sesja: h.s || 'INNE', uwagi: h.u || '', cwiczenia: cw, start: new Date().toISOString(), edycja: { data: h.d, sesja: h.s } };
+  S.hist = null;
+  zapiszDraft();
+  render();
+  window.scrollTo(0, 0);
+}
+
+// Zapisany trening od razu trafia do archiwum w telefonie, zanim arkusz odeśle nową historię
+async function dopiszDoHistorii(data, edycja) {
+  if (!S.boot) return;
+  const h = { d: data.data, s: data.sesja, t: '', u: data.uwagi || '', c: data.cwiczenia.map(c => [c.kol, c.nazwa, c.plan || '', c.status, c.uwagi || '', c.jednostka, c.serie.map(x => [x.ciezar, x.powt, x.typ, x.rir, x.uwagi || ''])]) };
+  const lista = (S.boot.historia || []).filter(x => !(edycja && x.d === edycja.data && x.s === edycja.sesja));
+  const stary = (S.boot.historia || []).find(x => x.d === h.d && x.s === h.s);
+  if (stary && !edycja) { stary.c = stary.c.concat(h.c); if (h.u) stary.u = h.u; }
+  else { lista.push(h); S.boot.historia = lista; }
+  S.boot.historia.sort((a, b) => b.d.localeCompare(a.d));
+  await db.set('boot', S.boot);
 }
 
 function vWaga() {
@@ -707,7 +781,7 @@ function render() {
 /* ---------- zdarzenia ---------- */
 document.addEventListener('click', async e => {
   const tab = e.target.closest('.tabs button');
-  if (tab) { S.tab = tab.dataset.tab; render(); window.scrollTo(0, 0); return; }
+  if (tab) { if (tab.dataset.tab === 'trening') S.hist = null; S.tab = tab.dataset.tab; render(); window.scrollTo(0, 0); return; }
   if (e.target.closest('#syncBadge')) { synchronizuj(false); return; }
   const b = e.target.closest('[data-act]');
   if (!b) return;
@@ -724,6 +798,13 @@ document.addEventListener('click', async e => {
       break;
     }
     case 'start-wolny': nowyTrening(null); break;
+    case 'hist': S.hist = b.dataset.k; render(); window.scrollTo(0, 0); return;
+    case 'hist-wroc': S.hist = null; render(); return;
+    case 'hist-popraw': {
+      const h = ((S.boot && S.boot.historia) || []).find(x => kluczH(x) === S.hist);
+      if (h) poprawTrening(h);
+      return;
+    }
     case 'wczytaj': {
       const s = sesjeZPlanu().find(x => x.data + '|' + x.sesja === b.dataset.k);
       if (s) { const uw = S.draft ? S.draft.uwagi : ''; nowyTrening(s); if (uw) { S.draft.uwagi = uw; zapiszDraft(); } }
@@ -752,7 +833,7 @@ document.addEventListener('click', async e => {
       break;
     }
     case 'cancel':
-      if (confirm('Porzucić trening? Wpisane serie zostaną usunięte.')) { S.draft = null; zapiszDraft(); render(); }
+      if (confirm(S.draft && S.draft.edycja ? 'Porzucić poprawkę? Trening w arkuszu zostanie bez zmian.' : 'Porzucić trening? Wpisane serie zostaną usunięte.')) { S.draft = null; zapiszDraft(); render(); }
       break;
     case 'finish': zakonczTrening(); break;
     case 'save-waga': {

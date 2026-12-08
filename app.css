@@ -189,3 +189,13 @@ input, select, textarea { background: #15171c; border-color: transparent; border
 .w-war { font-weight: 700; white-space: nowrap; }
 .chip { border-color: transparent; background: var(--panel); }
 .warn-card { border: 1px solid var(--warn); }
+.info-card { border: 1px solid rgba(242,169,59,.5); }
+.hist-mies { margin-bottom: 6px; }
+.hist-mies summary { display: flex; justify-content: space-between; align-items: center; list-style: none; cursor: pointer; padding: 8px 4px; font-weight: 600; text-transform: capitalize; }
+.hist-mies summary::-webkit-details-marker { display: none; }
+.kafl.ses { font-size: 12px; letter-spacing: .5px; }
+.hist-uw { margin-top: 10px; font-size: 14px; background: rgba(26,18,5,.12); border-radius: 12px; padding: 8px 10px; }
+.tag.st-ok { color: var(--ok); }
+.tag.st-prz { color: var(--accent); }
+.tag.st-pom { color: var(--warn); }
+.ex-top .tag { flex: none; }

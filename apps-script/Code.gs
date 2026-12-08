@@ -93,6 +93,11 @@ function synchronizuj_(ops) {
     if (znane[op.id]) { potwierdzone.push(op.id); return; }
     try {
       if (op.type === 'sesja') {
+        // Poprawka archiwalnego treningu: najpierw usuń poprzednią wersję tej sesji
+        if (op.data.zastap) {
+          usunSesje_(ss.getSheetByName(ARKUSZ.serie), op.data.zastap.data, op.data.zastap.sesja);
+          usunSesje_(ss.getSheetByName(ARKUSZ.cws), op.data.zastap.data, op.data.zastap.sesja);
+        }
         var w = wierszeSesji_(op.data);
         serie = serie.concat(w.serie);
         cws = cws.concat(w.cws);
@@ -142,6 +147,22 @@ function wierszeSesji_(d) {
     });
   });
   return out;
+}
+
+/** Usuwa wiersze jednej sesji (data + nazwa sesji), od dołu, blokami. */
+function usunSesje_(sh, data, sesja) {
+  var n = ostatniWiersz_(sh);
+  if (n < 2) return;
+  var w = sh.getRange(2, 1, n - 1, 3).getValues();
+  var i = w.length - 1;
+  while (i >= 0) {
+    if (klucz_(w[i][0]) === data && String(w[i][2]) === String(sesja)) {
+      var koniec = i;
+      while (i - 1 >= 0 && klucz_(w[i - 1][0]) === data && String(w[i - 1][2]) === String(sesja)) i--;
+      sh.deleteRows(i + 2, koniec - i + 1);
+    }
+    i--;
+  }
 }
 
 /** data = { data:'2026-12-08', masa:83.2, uwagi:'' } – nadpisuje wpis z tego dnia. */
@@ -285,6 +306,45 @@ function bootstrap_() {
     wykonanie = Object.keys(wd).sort().map(function (k) { return wd[k]; });
   }
 
+  // Historia treningów: każda sesja z ćwiczeniami i seriami (archiwum w aplikacji)
+  // { d: data, s: sesja, t: tydzień, u: uwagi do sesji, c: [[kol, nazwa, plan, status, uwagi, jednostka, [[ciężar, powt, typ, rir, uwagi]]]] }
+  var historia = [];
+  var hm = {};
+  var hKlucz = function (dk, ses) {
+    var k = dk + '|' + ses;
+    if (!hm[k]) { hm[k] = { d: dk, s: ses, t: '', u: '', c: [] }; historia.push(hm[k]); }
+    return hm[k];
+  };
+  var hCw = function (h, kol, nazwa) {
+    for (var j = 0; j < h.c.length; j++) if (h.c[j][1] === nazwa && String(h.c[j][0]) === String(kol)) return h.c[j];
+    var c = [kol, nazwa, '', '', '', '', []];
+    h.c.push(c);
+    return c;
+  };
+  if (nc > 1) {
+    cs.getRange(2, 1, nc - 1, 8).getValues().forEach(function (r) {
+      if (!(r[0] instanceof Date) || !r[4]) return;
+      var h = hKlucz(klucz_(r[0]), String(r[2] || ''));
+      if (r[1]) h.t = String(r[1]);
+      if (r[4] === '(sesja)') { h.u = String(r[5] || ''); return; }
+      var c = hCw(h, r[3], r[4]);
+      c[2] = String(r[5] || ''); c[3] = String(r[6] || ''); c[4] = String(r[7] || '');
+    });
+  }
+  if (ns > 1) {
+    se.getRange(2, 1, ns - 1, 12).getValues().forEach(function (r) {
+      if (!(r[0] instanceof Date) || !r[4]) return;
+      var h = hKlucz(klucz_(r[0]), String(r[2] || ''));
+      if (r[1] && !h.t) h.t = String(r[1]);
+      var c = hCw(h, r[3], r[4]);
+      if (!c[3]) c[3] = 'wykonane';
+      c[5] = String(r[7] || 'kg');
+      c[6].push([r[6], r[8], r[10] || 'P', r[9], String(r[11] || '')]);
+    });
+  }
+  historia.forEach(function (h) { h.c.sort(function (a, b) { return (Number(a[0]) || 0) - (Number(b[0]) || 0); }); });
+  historia.sort(function (a, b) { return a.d < b.d ? 1 : a.d > b.d ? -1 : 0; });
+
   // Cele (zakładka Cele i rekordy, wiersze z bojami głównymi)
   var cele = {};
   var cr = ss.getSheetByName('Cele i rekordy');
@@ -327,7 +387,7 @@ function bootstrap_() {
     });
   }
 
-  return { ok: true, skrypt: '1.5', czas: new Date().toISOString(), cwiczenia: cwiczenia, plan: plan, ostatnie: ostatnie, waga: waga, dieta: dieta, tygodnie: tygodnie, analityka: analityka, cele: cele, wykonanie: wykonanie, dietaHist: dietaHist };
+  return { ok: true, skrypt: '1.6', czas: new Date().toISOString(), cwiczenia: cwiczenia, plan: plan, ostatnie: ostatnie, waga: waga, dieta: dieta, tygodnie: tygodnie, analityka: analityka, cele: cele, wykonanie: wykonanie, dietaHist: dietaHist, historia: historia };
 }
 
 /* ---------- pomocnicze ---------- */
