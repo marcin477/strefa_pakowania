@@ -21,8 +21,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .badge.pending { color: var(--accent); border-color: var(--accent); }
 .badge.ok { color: var(--ok); }
 main { padding: 12px; max-width: 640px; margin: 0 auto; }
-.tabs { position: fixed; bottom: 0; left: 0; right: 0; display: grid; grid-template-columns: repeat(5, 1fr); background: var(--panel); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
-.tabs button { background: none; border: 0; height: 48px; padding: 0 2px; color: var(--muted); font-size: 13px; }
+.tabs { position: fixed; bottom: 0; left: 0; right: 0; display: grid; grid-template-columns: repeat(6, 1fr); background: var(--panel); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+.tabs button { background: none; border: 0; height: 48px; padding: 0 1px; color: var(--muted); font-size: 12px; }
 .tabs button.on { color: var(--accent); font-weight: 600; }
 h2 { font-size: 20px; margin: 6px 0 12px; }
 h3 { font-size: 16px; margin: 0; }
