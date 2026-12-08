@@ -1,7 +1,7 @@
 'use strict';
 /* Strefa Pakowania: zapis treningu offline, kolejka i synchronizacja z Google Sheets. */
 
-const WERSJA = '1.6.0';
+const WERSJA = '1.6.1';
 
 /* ---------- IndexedDB ---------- */
 const db = (() => {
@@ -103,6 +103,7 @@ async function pobierzPlan(cichy) {
     if (!j.ok) throw new Error(j.blad || 'błąd serwera');
     S.boot = j;
     await db.set('boot', j);
+    await sprzatnijDraft();
     S.lastError = '';
     if (!cichy) toast('Plan pobrany');
   } catch (e) {
@@ -256,6 +257,14 @@ function ostatnioTekst(nazwa) {
   return `ostatni trening: ${dataPL(o.data)}: ${s}`;
 }
 
+// Trening bez żadnych wpisów nie blokuje planu: po dniu treningu albo gdy arkusz ma już zapis tej sesji, znika
+const draftNieruszony = d => !d.uwagi && d.cwiczenia.every(c => !String(c.tekst || '').trim() && !c.serie.length && !c.uwagi);
+const sesjaWArkuszu = d => ((S.boot && S.boot.wykonanie) || []).some(w => w[0] === d.data);
+async function sprzatnijDraft() {
+  const d = S.draft;
+  if (d && draftNieruszony(d) && (d.data < dzis() || sesjaWArkuszu(d))) { S.draft = null; await db.del('draft'); }
+}
+
 function nowyTrening(sesja) {
   const cw = sesja ? sesja.cwiczenia.slice().sort((a, b) => (a.kol || 0) - (b.kol || 0)).map((p, i) => ({
     kol: p.kol || i + 1,
@@ -378,7 +387,10 @@ function vTrening() {
   const nazwy = ((S.boot && S.boot.cwiczenia) || []).map(c => `<option value="${esc(c.nazwa)}">`).join('');
   const zrobione = d.cwiczenia.filter(c => c.serie.length).length;
   const robocze = d.cwiczenia.reduce((a, c) => a + c.serie.filter(x => x.typ !== 'R').length, 0);
-  return `<div class="card hero">
+  const zaleglosc = d.data < dzis() ? `<div class="card warn-card"><b>Trening ${esc(d.sesja)} z ${dataKrotka(d.data)} (${dzienTyg(d.data)}) nie został zakończony.</b>
+      <div class="muted" style="margin:4px 0 10px">${sesjaWArkuszu(d) ? 'Arkusz ma już zapis sesji z tego dnia, więc ten trening to najpewniej niepotrzebna kopia. ' : ''}Zakończ go, żeby wysłać wpisane serie, albo porzuć, żeby wrócić do planu.</div>
+      <div class="row"><button class="btn danger" data-act="cancel">Porzuć i pokaż plan</button><button class="btn grow" data-act="finish">Zakończ i wyślij</button></div></div>` : '';
+  return `${zaleglosc}<div class="card hero">
       <div class="sesja-top"><span class="sesja-nazwa">${esc(d.sesja)}</span>${tydzienDla(d.data) ? `<span class="hero-chip">${esc(etykietaTygodnia(tydzienDla(d.data)))}</span>` : ''}</div>
       <div class="sesja-pod">${dzienTyg(d.data)} ${dataKrotka(d.data)}${tydzienDla(d.data) && tydzienDla(d.data).blok ? ' · ' + esc(tydzienDla(d.data).blok) : ''}</div>
       <div class="hero-stat"><span><b>${zrobione}/${d.cwiczenia.length}</b> ćwiczeń</span><span><b>${robocze}</b> serii roboczych</span></div>
@@ -810,7 +822,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
   S.cfg = (await db.get('cfg')) || S.cfg;
   S.boot = (await db.get('boot')) || null;
   S.draft = (await db.get('draft')) || null;
-  if (S.draft && !S.draft.cwiczenia.length && !S.draft.uwagi && S.draft.data < dzis()) { S.draft = null; await db.del('draft'); }
+  await sprzatnijDraft();
   S.lastSync = (await db.get('lastSync')) || null;
   await odswiezKolejke();
   if (!S.cfg.url) S.tab = 'ustawienia';
