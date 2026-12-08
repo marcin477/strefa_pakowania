@@ -2,6 +2,9 @@
 
 Każda poprawka skilla dostaje nową wersję. Zgłoszenia, które do niej doprowadziły, mają w zakładce „Trener – zgłoszenia” status „wprowadzone” i numer wersji.
 
+## 1.7 (2026-12-08)
+- Deload: ciężary około 70% roboczych, RIR co najmniej 4, przy ćwiczeniach z masą ciała liczy się całe obciążenie (zasada 24 w arkuszu). Wcześniej 85% i RIR 3-4; poniedziałkowy deload 7.12 wyszedł za ciężko.
+
 ## 1.6 (2026-12-05)
 - Wiedza z dziennika claude.ai: plik historii (tylko w zipie), zasady 17–23 w arkuszu, tempo masy 0,3–0,5 kg (z. 12), cel 140x1 w styczniu, słownictwo w stylu.
 

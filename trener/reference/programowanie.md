@@ -9,7 +9,7 @@ Trzy sesje, zawsze w te same dni: PULL (poniedziałek), PUSH (środa), LEGS (pi�
 Cztery tygodnie pracy i deload (zasada 11: co 4-6 tygodni albo wcześniej przy sygnałach zmęczenia).
 - T1-T2 akumulacja: seria szczytowa na RIR około 2, zejściowe po 5 powtórzeń.
 - T3-T4 intensyfikacja: seria szczytowa cięższa (1-2 powtórzenia), zejściowe po 4.
-- Deload: około połowy serii roboczych, ciężary około 85% ostatnich roboczych, RIR 3-4, bez serii szczytowych, bez ćwiczeń najbardziej męczących (np. dipy). Ciężaru na deloadzie nie podnosi się, nawet gdy idzie lekko.
+- Deload (zasada 24): około połowy serii roboczych, ciężary około 70% ostatnich roboczych, RIR co najmniej 4, bez serii szczytowych, bez ćwiczeń najbardziej męczących. Przy podciąganiu i dipach liczy się całe obciążenie razem z masą ciała, więc zwykle sama masa ciała albo minimalne dociążenie (+10 kg przy roboczych +15 to nadal około 95% obciążenia). Ciężaru na deloadzie nie podnosi się, nawet gdy idzie lekko. Deload 7.12.2026 przy 85% wyszedł na RIR 1-2 (Korekty).
 - Pierwszy tydzień po deloadzie: objętość nie wyższa niż w ostatnim pełnym tygodniu (zasada 8).
 
 ## Wzorce sesji

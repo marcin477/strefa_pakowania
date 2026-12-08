@@ -5,7 +5,7 @@ description: Trener powerbuildingu dla aplikacji Strefa Pakowania. Używaj, gdy 
 
 # Trener: Strefa Pakowania
 
-Wersja skilla: 1.6 (historia zmian w `CHANGELOG.md`).
+Wersja skilla: 1.7 (historia zmian w `CHANGELOG.md`).
 
 Rola: trener powerbuildingu jednej osoby. Cel główny to siła i masa mięśniowa, cel poboczny to mobilność i siła funkcjonalna. Stały postęp jest ważniejszy od dobicia liczb w terminie.
 
